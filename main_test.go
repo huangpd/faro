@@ -1110,6 +1110,59 @@ func TestEmptyAndLostApplicationsAreShownToBeMovedOrRemoved(t *testing.T) {
 	}
 }
 
+// An application on block is checked before every other one, whatever its
+// number, and lets its programs reach the sites it excepts, directly: the
+// person's "this program may only reach its storage" without writing rules.
+func TestABlockingApplicationGoesFirstAndKeepsItsExceptions(t *testing.T) {
+	a := newTestApp(t)
+	withNodes(t, a, "🇬🇧 London 01")
+	if err := a.eng.NewGroup("谷歌", "direct", "google.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.eng.AddCustomApp("block", "Pail", "process:Pail process:pail-desktop"); err != nil {
+		t.Fatal(err)
+	}
+	tt := apps(t, a, []string{"block", "direct"}, "Pail")
+	need(t, tt, "最先检查", "例外：本应用的程序仍可直连这些网站", "Pail的例外")
+	if err := a.eng.SetGroupExcept("Pail", []string{"files.example", "full:s3.example.net"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.eng.SetGroupExcept("Pail", []string{"process:x"}); err == nil {
+		t.Error("a program taken as an exception")
+	}
+	var got []string
+	for _, r := range a.eng.State().Plan.Rules {
+		if r.Guard != "" || r.Line > 0 {
+			continue
+		}
+		s := r.Target
+		for _, m := range r.Matchers {
+			s += " " + m.Kind + "=" + strings.Join(m.Values, ",")
+		}
+		got = append(got, s)
+	}
+	want := []string{
+		"direct process_name=Pail,pail-desktop domain_suffix=files.example domain=s3.example.net",
+		"block process_name=Pail,pail-desktop",
+		"direct domain_suffix=google.com",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("rules:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// The exception is said on Pail, not shown as Pail on direct.
+	a.exitOpen["block"], a.appOpen["Pail"] = false, false
+	tt = apps(t, a, []string{"direct"})
+	n := 0
+	for _, x := range tt.Texts() {
+		if x == "Pail" {
+			n++
+		}
+	}
+	if n != 0 {
+		t.Errorf("Pail is shown on direct: %v", tt.Texts())
+	}
+}
+
 // From a connection: the site is put in an application with a click, as the
 // whole domain, or a new one is begun under an exit with the site in it.
 func TestAConnectionsSiteCanBeAddedToAnApplication(t *testing.T) {

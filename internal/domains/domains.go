@@ -28,6 +28,31 @@ type Group struct {
 	Rules []string `json:"rules,omitempty"`
 	// App is the library entry the group was added from, "" for one written by hand.
 	App string `json:"app,omitempty"`
+	// Except is, for a group that blocks, the sites its programs (process:,
+	// path:) may still reach, directly: a site (example.com and what is under
+	// it) or full:<name>. Other groups keep it, unused.
+	Except []string `json:"except,omitempty"`
+}
+
+// Blocks says whether the group blocks. What blocks is checked before every
+// other group, wherever it is in the list.
+func (g Group) Blocks() bool { return g.Target == "block" }
+
+// CheckOrder is the groups in the order they are checked: those that block
+// first, then the rest, each keeping its place in the list.
+func CheckOrder(groups []Group) []Group {
+	var out []Group
+	for _, g := range groups {
+		if g.Blocks() {
+			out = append(out, g)
+		}
+	}
+	for _, g := range groups {
+		if !g.Blocks() {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
@@ -108,6 +133,10 @@ const perLine = 8
 
 // Head is the groups as lines of the rules language, for putting before the
 // person's text. owners[i] is the group that line i+1 came from.
+//
+// A group that blocks is marked first, so that it is checked before every
+// other group, and the text's rules too; the sites it excepts come just above
+// it, sent direct for its programs only.
 func Head(groups []Group) (text string, owners []int) {
 	var b strings.Builder
 	for gi, g := range groups {
@@ -115,12 +144,41 @@ func Head(groups []Group) (text string, owners []int) {
 			b.WriteString("\n")
 			owners = append(owners, gi)
 		}
+		target := g.Target
+		if g.Blocks() {
+			target += " first"
+			if len(g.Except) > 0 {
+				except := make([]string, len(g.Except))
+				for i, x := range g.Except {
+					if strings.Contains(x, ":") {
+						except[i] = x
+					} else {
+						except[i] = "domain:" + x
+					}
+				}
+				for _, kind := range []string{"process", "path"} {
+					var progs []string
+					for _, r := range g.Rules {
+						if k, v, ok := strings.Cut(r, ":"); ok && k == kind {
+							if strings.ContainsAny(v, " \t") {
+								v = `"` + v + `"`
+							}
+							progs = append(progs, k+":"+v)
+						}
+					}
+					if len(progs) > 0 {
+						b.WriteString("direct first " + strings.Join(progs, " ") + " " + strings.Join(except, " ") + "\n")
+						owners = append(owners, gi)
+					}
+				}
+			}
+		}
 		for i := 0; i < len(g.Domains); i += perLine {
 			end := i + perLine
 			if end > len(g.Domains) {
 				end = len(g.Domains)
 			}
-			b.WriteString(g.Target)
+			b.WriteString(target)
 			for _, d := range g.Domains[i:end] {
 				b.WriteString(" domain:" + d)
 			}
@@ -129,7 +187,7 @@ func Head(groups []Group) (text string, owners []int) {
 		}
 		for i := 0; i < len(g.Sets); i += perLine {
 			end := min(i+perLine, len(g.Sets))
-			b.WriteString(g.Target)
+			b.WriteString(target)
 			for _, s := range g.Sets[i:end] {
 				b.WriteString(" set:" + s)
 			}
@@ -154,7 +212,7 @@ func Head(groups []Group) (text string, owners []int) {
 		for _, k := range kinds {
 			toks := byKind[k]
 			for i := 0; i < len(toks); i += perLine {
-				b.WriteString(g.Target + " " + strings.Join(toks[i:min(i+perLine, len(toks))], " ") + "\n")
+				b.WriteString(target + " " + strings.Join(toks[i:min(i+perLine, len(toks))], " ") + "\n")
 				owners = append(owners, gi)
 			}
 		}
@@ -204,7 +262,8 @@ func Copy(groups []Group) []Group {
 	out := make([]Group, len(groups))
 	for i, g := range groups {
 		out[i] = Group{Name: g.Name, Target: g.Target, Domains: append([]string(nil), g.Domains...),
-			Sets: append([]string(nil), g.Sets...), Rules: append([]string(nil), g.Rules...), App: g.App}
+			Sets: append([]string(nil), g.Sets...), Rules: append([]string(nil), g.Rules...), App: g.App,
+			Except: append([]string(nil), g.Except...)}
 	}
 	return out
 }

@@ -55,6 +55,7 @@ type app struct {
 	exitEdit               map[string]*exitDraft // exit cards with their settings open
 	groups                 []domains.Group       // the groups, as last drawn
 	groupErrs              map[string]string     // why a group is not in force, by name, as last drawn
+	exceptTokens           map[string]*[]string  // the field of each blocking application's exceptions
 	addingTo               string                // the exit whose「添加应用」is open
 	appQuery               string
 	appErr                 string
@@ -107,7 +108,7 @@ type app struct {
 }
 
 func newApp(eng *engine.Engine) *app {
-	return &app{eng: eng, expanded: map[string]bool{}, exitOpen: map[string]bool{}, exitEdit: map[string]*exitDraft{}, dnsSel: map[string]*string{}, domTokens: map[string]*[]string{}, setQuery: map[string]*string{}, mapRuns: map[string]*mapRun{}, orderOpen: map[string]bool{}, appOpen: map[string]bool{}, rulesEdit: eng.State().RulesText, cfgIO: nativeConfigIO()}
+	return &app{eng: eng, expanded: map[string]bool{}, exitOpen: map[string]bool{}, exitEdit: map[string]*exitDraft{}, dnsSel: map[string]*string{}, domTokens: map[string]*[]string{}, exceptTokens: map[string]*[]string{}, setQuery: map[string]*string{}, mapRuns: map[string]*mapRun{}, orderOpen: map[string]bool{}, appOpen: map[string]bool{}, rulesEdit: eng.State().RulesText, cfgIO: nativeConfigIO()}
 }
 
 // coalesce makes a notifier that asks post to run fn later, once for any

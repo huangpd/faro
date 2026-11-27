@@ -124,3 +124,27 @@ func TestAGroupsOtherRulesAreLinesOfOneKind(t *testing.T) {
 		t.Errorf("copy lost them: %+v", c)
 	}
 }
+
+// A group that blocks is marked first, and the sites it excepts are sent
+// direct just above it, for its programs only (a program AND a site).
+func TestBlockingGroupsGoFirstWithTheirExceptions(t *testing.T) {
+	gs := []Group{
+		{Name: "a", Target: "direct", Domains: []string{"a.example"}},
+		{Name: "p", Target: "block", Rules: []string{"process:Pail", "process:pail desktop", "cidr:10.0.0.0/8"},
+			Except: []string{"files.example", "full:s3.example.net"}},
+	}
+	text, owners := Head(gs)
+	want := "direct domain:a.example\n\n" +
+		"direct first process:Pail process:\"pail desktop\" domain:files.example full:s3.example.net\n" +
+		"block first process:Pail process:\"pail desktop\"\n" +
+		"block first cidr:10.0.0.0/8\n\n"
+	if text != want {
+		t.Errorf("head:\n%s\nwant:\n%s", text, want)
+	}
+	if len(owners) != strings.Count(text, "\n") || owners[2] != 1 {
+		t.Errorf("owners %v", owners)
+	}
+	if o := CheckOrder(gs); o[0].Name != "p" || o[1].Name != "a" {
+		t.Errorf("check order %v", o)
+	}
+}

@@ -61,6 +61,39 @@ func (e *Engine) SetGroupItems(name string, tokens []string) error {
 	})
 }
 
+// SetGroupExcept sets the sites that a group which blocks lets its programs
+// reach, directly: sites (example.com, with what is under it) and full:<name>.
+func (e *Engine) SetGroupExcept(name string, tokens []string) error {
+	var except []string
+	for _, tok := range tokens {
+		tok = strings.TrimSpace(tok)
+		if tok == "" {
+			continue
+		}
+		kind, val, ok := strings.Cut(tok, ":")
+		if !ok || strings.Contains(tok, "://") {
+			kind, val = "domain", tok
+		}
+		d, good := domains.One(val)
+		switch {
+		case !good || (kind != "domain" && kind != "full"):
+			return ErrGroup("例外只能是域名，或 full:完整域名：" + tok)
+		case kind == "full":
+			except = append(except, "full:"+d)
+		default:
+			except = append(except, d)
+		}
+	}
+	return e.editGroups(func(gs []domains.Group, _ map[string]bool) ([]domains.Group, error) {
+		i := findGroup(gs, name)
+		if i < 0 {
+			return nil, ErrGroup("没有叫 " + name + " 的应用")
+		}
+		gs[i].Except = except
+		return gs, nil
+	})
+}
+
 // Items is what SetGroupItems takes: the group's sites, then its other rules.
 func Items(g domains.Group) []string {
 	return append(append([]string(nil), g.Domains...), g.Rules...)

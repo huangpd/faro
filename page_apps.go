@@ -91,6 +91,9 @@ func (a *app) appRow(c *ui.Context, st engine.State, s section) {
 			default:
 				mono(ui.Text(c, valuesLine(s.values)).FontSize(fsMeta).TextColor(a.k.text2)).Grow(1).SingleLine().Ellipsis("…").Tooltip(strings.Join(s.values, "\n"))
 			}
+			if g.Blocks() {
+				a.pill(c, "最先检查", a.k.danger).Tooltip("阻断的应用排在所有应用之前，不论编号")
+			}
 			if s.app != "" {
 				a.pill(c, "规则库", a.k.text2)
 			} else {
@@ -155,8 +158,37 @@ func (a *app) appEditor(c *ui.Context, st engine.State, g domains.Group) {
 	if ui.TokenField(c, tok, []string{}).Label(g.Name + "的内容").Placeholder("添加域名，或 process:App、cidr:1.2.3.0/24").Changed() {
 		a.exitErr = errText(a.eng.SetGroupItems(g.Name, *tok))
 	}
+	if g.Blocks() {
+		a.groupExcept(c, g)
+	}
 	a.groupSets(c, st, g)
 	a.groupOverlaps(c, st, g)
+}
+
+// groupExcept is, for an application that blocks, the sites its programs may
+// still reach, directly.
+func (a *app) groupExcept(c *ui.Context, g domains.Group) {
+	tok := a.exceptTokens[g.Name]
+	if tok == nil {
+		tok = new([]string)
+		a.exceptTokens[g.Name] = tok
+	}
+	*tok = append((*tok)[:0], g.Except...)
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		icon(c, "shield-check", 13, a.k.ok)
+		ui.Text(c, "例外：本应用的程序仍可直连这些网站").FontSize(fsMeta).TextColor(a.k.text2)
+	})
+	if ui.TokenField(c, tok, []string{}).Label(g.Name + "的例外").Placeholder("example.com，或 full:files.example.com 只认这一个名字").Changed() {
+		a.exitErr = errText(a.eng.SetGroupExcept(g.Name, *tok))
+	}
+	if len(g.Except) > 0 && !slices.ContainsFunc(g.Rules, func(r string) bool {
+		return strings.HasPrefix(r, "process:") || strings.HasPrefix(r, "path:")
+	}) {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			icon(c, "shield-alert", 13, a.k.warn)
+			ui.Text(c, "例外只对程序生效：在上面加上 process:程序名").FontSize(fsMeta).TextColor(a.k.warn)
+		})
+	}
 }
 
 // valuesLine is the first values of an application, and how many there are.
@@ -166,6 +198,13 @@ func valuesLine(values []string) string {
 		what += fmt.Sprintf(" 等 %d 项", len(values))
 	}
 	return what
+}
+
+// winnerBlocks says whether the application that decides is one that blocks,
+// which no order put in front of.
+func winnerBlocks(st engine.State, name string) bool {
+	i := slices.IndexFunc(st.Groups, func(x domains.Group) bool { return x.Name == name })
+	return i >= 0 && st.Groups[i].Blocks()
 }
 
 // groupOverlaps says where this application and another claim the same sites
@@ -193,7 +232,7 @@ func (a *app) groupOverlaps(c *ui.Context, st engine.State, g domains.Group) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			icon(c, "shield-alert", 14, a.k.warn)
 			ui.Text(c, text).FontSize(fsMeta).TextColor(a.k.warn).Grow(1).Selectable()
-			if behind && a.button(c, btnSecondary, "arrow-up", "让本应用优先").Label("让 "+g.Name+" 排到 "+o.Winner+" 前面").Clicked() {
+			if behind && !winnerBlocks(st, o.Winner) && a.button(c, btnSecondary, "arrow-up", "让本应用优先").Label("让 "+g.Name+" 排到 "+o.Winner+" 前面").Clicked() {
 				a.exitErr = errText(a.eng.MoveGroupBefore(g.Name, o.Winner))
 			}
 		})

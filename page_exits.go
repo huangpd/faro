@@ -122,6 +122,15 @@ func (a *app) exitsPage(c *ui.Context, st engine.State) {
 	}
 }
 
+func (a *app) groupBlocks(name string) bool {
+	for _, g := range a.groups {
+		if g.Name == name {
+			return g.Blocks()
+		}
+	}
+	return false
+}
+
 // sections gathers the steps that send to target by their heading, in order.
 func (a *app) sections(target string) []section {
 	var out []section
@@ -132,6 +141,9 @@ func (a *app) sections(target string) []section {
 		}
 		if s.Guard != "" {
 			continue // a route's guards are said on its card, as pills, not as an application of block
+		}
+		if s.Group != "" && s.Target != rules.TargetBlock && a.groupBlocks(s.Group) {
+			continue // the sites a blocking application excepts: said on it, not as an application of direct
 		}
 		label := s.Label
 		if s.Group != "" {
