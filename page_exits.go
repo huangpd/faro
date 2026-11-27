@@ -76,7 +76,7 @@ func (a *app) exitsPage(c *ui.Context, st engine.State) {
 	if a.orderFor != key {
 		a.orderFor, a.order = key, a.eng.Order()
 	}
-	a.groups = st.Groups
+	a.groups, a.groupErrs = st.Groups, st.GroupErrors
 	if a.exitErr != "" {
 		a.banner(c, a.k.danger, "shield-alert", a.exitErr)
 	}
@@ -162,6 +162,20 @@ func (a *app) sections(target string) []section {
 			}
 		}
 		out[i].shadow = append(out[i].shadow, a.shadowLines(s)...)
+	}
+	// An application that holds nothing yet has no rule, and one whose exit is
+	// gone is left out of the rules (its traffic is blocked): neither is in the
+	// order, but both must be shown, to be filled, moved or deleted.
+	for _, g := range a.groups {
+		lost := a.groupErrs[g.Name] != ""
+		if (lost && target != rules.TargetBlock) || (!lost && g.Target != target) {
+			continue
+		}
+		if _, ok := at[g.Name+"\x00"+g.Name]; ok {
+			continue
+		}
+		at[g.Name+"\x00"+g.Name] = len(out)
+		out = append(out, section{label: g.Name, group: true, app: g.App})
 	}
 	return out
 }

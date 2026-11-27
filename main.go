@@ -54,6 +54,7 @@ type app struct {
 	exitOpen               map[string]bool       // exit cards unfolded
 	exitEdit               map[string]*exitDraft // exit cards with their settings open
 	groups                 []domains.Group       // the groups, as last drawn
+	groupErrs              map[string]string     // why a group is not in force, by name, as last drawn
 	addingTo               string                // the exit whose「添加应用」is open
 	appQuery               string
 	appErr                 string

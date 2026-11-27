@@ -83,7 +83,14 @@ func (a *app) appRow(c *ui.Context, st engine.State, s section) {
 				Tooltip(fmt.Sprintf("优先级第 %d：编号小的先匹配", i+1))
 			a.appIcon(c, s)
 			ui.Text(c, g.Name).FontSize(fsBody).FontWeight(500).Width(170).SingleLine().Ellipsis("…").Tooltip(g.Name)
-			mono(ui.Text(c, valuesLine(s.values)).FontSize(fsMeta).TextColor(a.k.text2)).Grow(1).SingleLine().Ellipsis("…").Tooltip(strings.Join(s.values, "\n"))
+			switch {
+			case st.GroupErrors[g.Name] != "":
+				ui.Text(c, st.GroupErrors[g.Name]+"，已被阻断：移到别的出口或删除").FontSize(fsMeta).TextColor(a.k.danger).Grow(1).SingleLine().Ellipsis("…")
+			case len(s.values) == 0:
+				ui.Text(c, "还是空的：点开添加网站或进程").FontSize(fsMeta).TextColor(a.k.warn).Grow(1).SingleLine().Ellipsis("…")
+			default:
+				mono(ui.Text(c, valuesLine(s.values)).FontSize(fsMeta).TextColor(a.k.text2)).Grow(1).SingleLine().Ellipsis("…").Tooltip(strings.Join(s.values, "\n"))
+			}
 			if s.app != "" {
 				a.pill(c, "规则库", a.k.text2)
 			} else {

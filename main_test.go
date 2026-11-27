@@ -1044,6 +1044,72 @@ func TestAnApplicationIsMovedAndRemovedFromItsMenu(t *testing.T) {
 	}
 }
 
+// An application with nothing in it yet has no rule, and one whose exit was
+// taken out of the text is not in force: both are still shown, so the exit
+// that refuses to be deleted for them names something that can be found.
+func TestEmptyAndLostApplicationsAreShownToBeMovedOrRemoved(t *testing.T) {
+	a := newTestApp(t)
+	withNodes(t, a, "🇬🇧 London 01")
+	if errs := a.eng.AddRoute(rules.RouteLine{ID: "s3", Kind: "regex"}); errs != nil {
+		t.Fatal(errs)
+	}
+	if err := a.eng.NewGroup("Pail", "s3", ""); err != nil {
+		t.Fatal(err)
+	}
+	tt := apps(t, a, []string{"s3"})
+	need(t, tt, "Pail", "还是空的：点开添加网站或进程")
+	if errs := a.eng.DeleteRoute("s3"); errs == nil || !strings.Contains(errs[0].Msg, "Pail") {
+		t.Fatalf("deleted with an application on it: %v", errs)
+	}
+	menu := func(path ...string) {
+		t.Helper()
+		tt := apps(t, a, []string{"s3", rules.TargetBlock})
+		if err := tt.Click("Pail的更多操作"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.ChooseMenuItem(path...); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	menu("删除")
+	tall(t, a, "移除")
+	if len(a.eng.State().Groups) != 0 {
+		t.Fatalf("not removed: %v", a.eng.State().Groups)
+	}
+	if errs := a.eng.DeleteRoute("s3"); errs != nil {
+		t.Fatal(errs)
+	}
+	// Its exit taken out in the text: shown as blocked, and movable.
+	a.eng.AddRoute(rules.RouteLine{ID: "s3", Kind: "regex"})
+	a.eng.NewGroup("pail", "s3", "pail.example.com")
+	text := a.eng.State().RulesText
+	var keep []string
+	for _, l := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(l, "route s3") {
+			keep = append(keep, l)
+		}
+	}
+	if errs := a.eng.ApplyRules(strings.Join(keep, "\n")); errs != nil {
+		t.Fatal(errs)
+	}
+	if a.eng.State().GroupErrors["pail"] == "" {
+		t.Fatal("no error for an application whose exit is gone")
+	}
+	tt = apps(t, a, []string{rules.TargetBlock})
+	need(t, tt, "pail", "已被阻断：移到别的出口或删除")
+	tt = apps(t, a, []string{rules.TargetBlock})
+	if err := tt.Click("pail的更多操作"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("移到其他出口", "直连"); err != nil {
+		t.Fatal(err)
+	}
+	if g := a.eng.State().Groups[0]; g.Target != "direct" || a.eng.State().GroupErrors["pail"] != "" {
+		t.Errorf("not moved: %v %v", g, a.eng.State().GroupErrors)
+	}
+}
+
 // From a connection: the site is put in an application with a click, as the
 // whole domain, or a new one is begun under an exit with the site in it.
 func TestAConnectionsSiteCanBeAddedToAnApplication(t *testing.T) {
