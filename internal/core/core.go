@@ -243,8 +243,12 @@ func (c *Core) pump(r io.Reader) {
 	sc.Buffer(make([]byte, 0, 64*1024), 1<<20) // a long line is kept, up to 1 MiB
 	file := newLogFile(filepath.Join(c.dir, "logs", "core.log"), logFileSize, logFiles)
 	defer file.Close()
+	var rej rejects
 	for sc.Scan() {
-		line := zone.ReplaceAllString(ansi.ReplaceAllString(sc.Text(), ""), "")
+		line, ok := rej.line(zone.ReplaceAllString(ansi.ReplaceAllString(sc.Text(), ""), ""))
+		if !ok {
+			continue
+		}
 		file.Write(line)
 		c.mu.Lock()
 		c.logs = append(c.logs, line)

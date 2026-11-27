@@ -525,3 +525,34 @@ func TestAnIPv4RouteLooksNamesUpThroughItsOwnNode(t *testing.T) {
 		t.Errorf("the name reached %v", got)
 	}
 }
+
+// A connection the rules refuse is said in the log, with its name and
+// program; the rest of what the core says at debug is not kept.
+func TestARejectedConnectionIsSaidInTheLog(t *testing.T) {
+	self := filepath.Base(os.Args[0])
+	r := newRig(t, "block process:"+self+" domain:refused.example\n", []string{"UK 01"}, nil)
+	if !r.connectClosed("refused.example") {
+		t.Fatal("not refused")
+	}
+	r.connect("allowed.example")
+	want := "已拒绝连接 refused.example:443 · " + self
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var found, debug, other bool
+		for _, l := range r.core.Logs() {
+			found = found || (strings.Contains(l, " WARN [") && strings.HasSuffix(l, want))
+			debug = debug || strings.Contains(l, " DEBUG ")
+			other = other || strings.Contains(l, "已拒绝连接 allowed.example")
+		}
+		if debug || other {
+			t.Fatalf("debug kept, or a connection let through said refused: %q", r.core.Logs())
+		}
+		if found {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no %q in %q", want, r.core.Logs())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}

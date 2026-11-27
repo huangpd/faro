@@ -357,7 +357,7 @@ func Build(s Settings, in Input) (cfg []byte, notes []string, err error) {
 		route["find_process"] = true
 	}
 	c := map[string]any{
-		"log": map[string]any{"level": "info", "timestamp": true},
+		"log": map[string]any{"level": "debug", "timestamp": true}, // for the rejections: Faro keeps only those of the debug
 		"dns": dnsSection,
 		"inbounds": append([]any{map[string]any{
 			"type": "mixed", "tag": "mixed-in",
