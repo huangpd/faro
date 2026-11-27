@@ -1966,19 +1966,20 @@ func TestOrderFoldsGuardsAndGroups(t *testing.T) {
 	}
 }
 
-// auto and block have a card only when an application is sent there; a route's
-// guards, which block too, are pills on the route's card, not an application.
-func TestBlockAndAutoHaveACardOnlyForTheirApplications(t *testing.T) {
+// block always has a card, so that an application can be put on it; auto only
+// when one is sent there. A route's guards, which block too, are pills on the
+// route's card, not applications of block.
+func TestBlockAlwaysHasACardAndAutoOnlyForItsApplications(t *testing.T) {
 	a := newTestApp(t)
 	withNodes(t, a, "🇬🇧 London 01")
 	if errs := a.eng.ApplyRules("route uk region UK noudp noipv6\ndirect set:geosite-cn\n"); errs != nil {
 		t.Fatal(errs)
 	}
 	a.eng.NewGroup("办公", "uk", "work.example")
-	tt := apps(t, a, []string{"uk"})
-	need(t, tt, "阻断 UDP", "阻断 IPv6", "办公")
-	if tt.HasText("不允许连接") || tt.HasText("所有节点中最快的") {
-		t.Error("a card for block or auto with no application on it")
+	tt := apps(t, a, []string{"uk", "block"})
+	need(t, tt, "阻断 UDP", "阻断 IPv6", "办公", "不允许连接", "还没有流量走这条出口", "添加应用")
+	if tt.HasText("所有节点中最快的") {
+		t.Error("a card for auto with no application on it")
 	}
 	a.eng.NewGroup("广告", "block", "ads.example")
 	a.eng.NewGroup("测速", "auto", "speed.example")

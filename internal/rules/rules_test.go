@@ -553,3 +553,47 @@ func TestWhenAnExitIsChecked(t *testing.T) {
 		}
 	}
 }
+
+// first puts a rule of the text before the head (the groups) and before the
+// rest of the text, in its order; only the guards stay above it.
+func TestFirstGoesBeforeTheGroupsButNotTheGuards(t *testing.T) {
+	head := "direct domain:files.example.net\nwork process:tool\n"
+	text := `route work regex "." noudp
+direct domain:other.example.com
+direct first process:tool full:storage.example.com domain:files.example.net
+block first process:tool`
+	p, errs := CompileWith(head, text, []string{"n1"}, nil)
+	if errs != nil {
+		t.Fatal(errs)
+	}
+	var got []string
+	for _, r := range p.Rules {
+		s := r.Target
+		if r.Guard != "" {
+			s = "guard"
+		}
+		for _, m := range r.Matchers {
+			s += " " + m.Kind + "=" + strings.Join(m.Values, ",")
+		}
+		got = append(got, s)
+	}
+	want := []string{
+		"guard process_name=tool",
+		"direct process_name=tool domain=storage.example.com domain_suffix=files.example.net",
+		"block process_name=tool",
+		"direct domain_suffix=files.example.net",
+		"route-work process_name=tool",
+		"direct domain_suffix=other.example.com",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("order:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if p.Rules[1].Line != 3 || p.Rules[2].Line != 4 {
+		t.Errorf("lines: %d %d", p.Rules[1].Line, p.Rules[2].Line)
+	}
+	// A first line and a plain one next to it are not merged.
+	p, _ = Compile("block first process:a\nblock process:b", nil, nil)
+	if len(p.Rules) != 2 {
+		t.Errorf("merged: %+v", p.Rules)
+	}
+}

@@ -103,16 +103,12 @@ func (a *app) exitsPage(c *ui.Context, st engine.State) {
 		}
 		a.plainExitCard(c, st, rules.TargetProxy, a.k.text2.Alpha(0.5))
 		a.plainExitCard(c, st, rules.TargetDirect, a.k.ok.Alpha(0.6))
-		// auto and block only when something is sent to them: an application can
-		// be, and one whose exit is gone is blocked; it is shown, to be moved.
-		for _, t := range []struct {
-			id  string
-			hue ui.Color
-		}{{rules.TargetAuto, a.k.text2.Alpha(0.5)}, {rules.TargetBlock, a.k.danger.Alpha(0.6)}} {
-			if len(a.sections(t.id)) > 0 {
-				a.plainExitCard(c, st, t.id, t.hue)
-			}
+		// auto only when something is sent to it; block always, so that an
+		// application can be put on it (one whose exit is gone is there too).
+		if len(a.sections(rules.TargetAuto)) > 0 {
+			a.plainExitCard(c, st, rules.TargetAuto, a.k.text2.Alpha(0.5))
 		}
+		a.plainExitCard(c, st, rules.TargetBlock, a.k.danger.Alpha(0.6))
 		a.newExitCard(c, st)
 	})
 	a.removeAppDialog(c)

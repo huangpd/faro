@@ -80,7 +80,7 @@ func TestSpecNamesEveryKindFlagAndOption(t *testing.T) {
 			t.Errorf("%s%s: %v", kind, val, errs)
 		}
 	}
-	for _, w := range []string{"udp", "tcp", "ipv4", "ipv6", "fast", "gate", "regex", "region", "proxy", "auto", "direct", "block"} {
+	for _, w := range []string{"udp", "tcp", "ipv4", "ipv6", "first", "fast", "gate", "regex", "region", "proxy", "auto", "direct", "block"} {
 		if !regexp.MustCompile(`\b` + w + `\b`).MatchString(Spec()) {
 			t.Errorf("the spec does not mention %q", w)
 		}

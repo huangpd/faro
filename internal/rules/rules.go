@@ -14,7 +14,7 @@
 //	notice "(?i)expires"               names that are notices, not servers
 //	direct set:geosite-cn              direct, proxy, block and auto are built in
 //
-// A rule has a target, then flags (udp, tcp, ipv4, ipv6) and matchers
+// A rule has a target, then flags (udp, tcp, ipv4, ipv6, first) and matchers
 // (kind:value) in any number; a rule with several matchers needs all of
 // them. A region route is strict: with no node in the region, what is sent
 // to it is rejected, never sent out another country's node.
@@ -99,6 +99,9 @@ type Rule struct {
 	Line      int
 	Route     string // the route it was written for, when it blocks because that route has no node
 	Guard     string // the route whose noudp or noipv6 made it
+	// First puts it before every rule without the flag: before the groups put
+	// ahead of the text, too. Only the guards are above it.
+	First bool
 }
 
 // Plan is what the text says, with the nodes taken into account.
@@ -308,6 +311,8 @@ func Compile(text string, tags []string, choices map[string]string) (*Plan, []Er
 		}
 		p.Rules = append(p.Rules, rule)
 	}
+	// What is marked first goes before the rest, each keeping its order.
+	sort.SliceStable(p.Rules, func(i, j int) bool { return p.Rules[i].First && !p.Rules[j].First })
 	p.Rules = append(guards(p.Rules, routes), p.Rules...)
 	if len(errs) > 0 {
 		sort.SliceStable(errs, func(i, j int) bool { return errs[i].Line < errs[j].Line })
@@ -359,7 +364,7 @@ func guards(rs []Rule, routes map[string]*Route) []Rule {
 }
 
 func mergeable(a, b Rule) bool {
-	return a.Target == b.Target && a.Route == b.Route && a.Guard == b.Guard && a.Network == b.Network && a.IPVersion == b.IPVersion &&
+	return a.Target == b.Target && a.Route == b.Route && a.Guard == b.Guard && a.Network == b.Network && a.IPVersion == b.IPVersion && a.First == b.First &&
 		len(a.Matchers) == 1 && len(b.Matchers) == 1 && a.Matchers[0].Kind == b.Matchers[0].Kind
 }
 
@@ -378,11 +383,14 @@ func parseRule(f []string, line int) (Rule, string) {
 		case "ipv6":
 			r.IPVersion = 6
 			continue
+		case "first":
+			r.First = true
+			continue
 		}
 		kind, val, ok := strings.Cut(tok, ":")
 		sk, known := matcherKinds[kind]
 		if !ok || !known || val == "" {
-			return r, fmt.Sprintf("%q: expected a flag (udp, tcp, ipv4, ipv6) or <kind>:<value>, kind being one of %s", tok, kindList)
+			return r, fmt.Sprintf("%q: expected a flag (udp, tcp, ipv4, ipv6, first) or <kind>:<value>, kind being one of %s", tok, kindList)
 		}
 		switch kind {
 		case "regex", "path":

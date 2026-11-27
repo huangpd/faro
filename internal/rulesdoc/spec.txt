@@ -50,7 +50,9 @@ ignored. Values with spaces go in double quotes: process:"Some Helper".
 - <target>: a route id, or one of: proxy (the main group), auto (the fastest of
   all nodes), direct, block.
 - flags (any number): udp, tcp (only that transport), ipv4, ipv6 (only addresses
-  of that version).
+  of that version), first (the rule is checked before every rule without it,
+  including the user's applications, which otherwise come before the text; only
+  the guards of noudp/noipv6 are above it).
 - kinds:
   - domain:example.com    the domain and all its subdomains
   - full:www.example.com  exactly this name
@@ -88,6 +90,12 @@ Block QUIC (UDP) to a service, and a program's traffic from this Mac:
 
     block udp domain:example.com
     work process:"Some Helper" process:tool
+
+A program may reach only its own storage, directly; everything else it tries is
+blocked, before any application can send it elsewhere:
+
+    direct first process:tool full:storage.example.com domain:files.example.net
+    block first process:tool
 
 A browser's UDP on port 443 blocked, by the program's path:
 
