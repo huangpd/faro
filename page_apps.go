@@ -158,7 +158,7 @@ func (a *app) appEditor(c *ui.Context, st engine.State, g domains.Group) {
 		a.domTokens[g.Name] = tok
 	}
 	*tok = append((*tok)[:0], engine.Items(g)...)
-	if ui.TokenField(c, tok, []string{}).Label(g.Name + "的内容").Placeholder("添加域名，或 process:App、cidr:1.2.3.0/24").Changed() {
+	if ui.TokenField(c, tok, []string{}).Label(g.Name + "的内容").Placeholder("添加域名、geosite-规则集，或 process:App、cidr:1.2.3.0/24").Changed() {
 		a.exitErr = errText(a.eng.SetGroupItems(g.Name, *tok))
 	}
 	if g.Blocks() {

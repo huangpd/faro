@@ -696,11 +696,13 @@ func (a *app) addAppPanel(c *ui.Context, st engine.State, exit string) {
 		ui.Divider(c)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c, &a.customName).Label("自定义应用的名字").Placeholder("名字").Width(120)
-			mono(ui.TextInput(c, &a.customText).Label("自定义应用的内容").Placeholder("example.com  process:App  cidr:203.0.113.0/24").Grow(1))
+			mono(ui.TextInput(c, &a.customText).Label("自定义应用的内容").Placeholder("example.com  process:App  geosite-netflix，也可以先空着").Grow(1))
 			if a.button(c, btnSecondary, "plus", "自己写").Clicked() {
 				if err := a.eng.AddCustomApp(exit, a.customName, a.customText); err != nil {
 					a.appErr = err.Error()
 				} else {
+					// Opened where it was put, so its rule sets can be searched for at once.
+					a.appOpen[strings.TrimSpace(a.customName)], a.exitOpen[exit] = true, true
 					a.customName, a.customText, a.appErr = "", "", ""
 				}
 			}

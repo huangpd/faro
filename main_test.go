@@ -1723,6 +1723,11 @@ func TestApplicationsAreAddedFromTheExitCard(t *testing.T) {
 		t.Fatalf("groups %+v", gs)
 	}
 	need(t, view(a), "办公", "自定义")
+	// Only a name: made empty, and opened at once for its rule sets.
+	a.customName, a.customText = "流媒体", ""
+	view(a, "自己写")
+	need(t, view(a), "流媒体", "还是空的：点开添加网站或进程", "流媒体的内容", "流媒体的规则集搜索")
+	a.eng.DeleteGroup("流媒体")
 	// Removing, from its ⋯, asks first.
 	tt = view(a, "办公的更多操作")
 	if err := tt.ChooseMenuItem("删除"); err != nil {
@@ -1753,7 +1758,7 @@ func TestAGroupShowsAndTakesProgramsToo(t *testing.T) {
 	if strings.Join(g.Domains, ",") != "orca.example" || strings.Join(g.Rules, ",") != "process:Orca,process:Orca Helper (GPU)" {
 		t.Errorf("group %+v", g)
 	}
-	for _, bad := range [][]string{{"port:nope"}, {"not a site"}, {"set:geosite-cn"}} {
+	for _, bad := range [][]string{{"port:nope"}, {"not a site"}, {"geoip-cn"}} {
 		if err := a.eng.SetGroupItems("Orca", bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}

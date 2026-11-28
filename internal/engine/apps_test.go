@@ -66,7 +66,7 @@ func TestApplicationsAreAddedToAnExit(t *testing.T) {
 	if strings.Join(w.Domains, " ") != "work.example" || strings.Join(w.Rules, " ") != "process:Work App cidr:203.0.113.0/24" || w.App != "" || len(w.Sets) != 0 {
 		t.Errorf("by hand %+v", w)
 	}
-	for _, bad := range []string{"", "not a site", "port:nope", "set:nope"} {
+	for _, bad := range []string{"not a site", "port:nope", "set:nope"} { // "" is an application to fill later
 		if err := e.AddCustomApp("uk", "坏的", bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
@@ -143,5 +143,35 @@ func TestApplicationsOnOneExitKeepTheirOwnRules(t *testing.T) {
 	}
 	if whose["a"] != "甲|应用 · 甲" || whose["b"] != "乙|应用 · 乙" || whose["fromtext"] != "|" {
 		t.Errorf("whose %v", whose)
+	}
+}
+
+// An application may be only a name at first, or only rule sets: typed by
+// their names, with or without set:, when it is made or later in its field.
+func TestAnApplicationOfOnlyRuleSetsOrNothingYet(t *testing.T) {
+	e := newEngine(t, nil)
+	if err := e.AddCustomApp("direct", "先空着", ""); err != nil {
+		t.Fatalf("an empty application refused: %v", err)
+	}
+	if err := e.AddCustomApp("direct", "国内", "geosite-cn"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SetGroupItems("先空着", []string{"geosite-openai", "a.example"}); err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string][]string{}
+	for _, g := range e.State().Groups {
+		byName[g.Name] = append(append([]string(nil), g.Sets...), g.Domains...)
+	}
+	if strings.Join(byName["国内"], " ") != "geosite-cn" || strings.Join(byName["先空着"], " ") != "geosite-openai a.example" {
+		t.Errorf("groups %v", byName)
+	}
+	// An address set is said to belong in the rules text.
+	if err := e.SetGroupItems("先空着", []string{"geoip-cn"}); err == nil || !strings.Contains(err.Error(), "规则文本") {
+		t.Errorf("geoip in an application: %v", err)
+	}
+	// A name that is neither a site nor a rule set is still refused.
+	if err := e.AddCustomApp("direct", "坏的", "geosite"); err == nil {
+		t.Error("a word taken as a rule set or a site")
 	}
 }

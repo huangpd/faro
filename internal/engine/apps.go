@@ -25,16 +25,15 @@ func (e *Engine) AddApp(target, id string) error {
 }
 
 // AddCustomApp puts an application written by hand on the exit target: a
-// name, and what it is, as sites (example.com) or kind:value of the rules
-// language, separated by spaces or lines.
+// name, and what it is, as sites (example.com), rule sets (geosite-netflix or
+// set:geosite-netflix) or kind:value of the rules language, separated by
+// spaces or lines; or nothing yet.
 func (e *Engine) AddCustomApp(target, name, text string) error {
 	sites, sets, others, err := parseItems(applib.Tokens(strings.NewReplacer("，", " ", ",", " ").Replace(text)))
 	if err != nil {
 		return err
 	}
-	if len(sites)+len(sets)+len(others) == 0 {
-		return ErrGroup("写上这个应用的域名，或者 process:、cidr: 这样的条件")
-	}
+	// It may be empty: a name now, its sites or rule sets added once it is open.
 	return e.addApp(target, name, "", sites, sets, others)
 }
 
@@ -46,10 +45,7 @@ func (e *Engine) SetGroupItems(name string, tokens []string) error {
 	if err != nil {
 		return err
 	}
-	if len(sets) > 0 {
-		return ErrGroup("规则集用下面的搜索添加")
-	}
-	return e.editGroups(func(gs []domains.Group, _ map[string]bool) ([]domains.Group, error) {
+	err = e.editGroups(func(gs []domains.Group, _ map[string]bool) ([]domains.Group, error) {
 		i := findGroup(gs, name)
 		if i < 0 {
 			return nil, ErrGroup("没有叫 " + name + " 的应用")
@@ -59,6 +55,12 @@ func (e *Engine) SetGroupItems(name string, tokens []string) error {
 		place(gs, i, sites)
 		return gs, nil
 	})
+	if err != nil || len(sets) == 0 {
+		return err
+	}
+	// A rule set typed in the field is added as the search adds it, and is then
+	// shown with the others below the field.
+	return e.addSetsTo(name, sets)
 }
 
 // SetGroupExcept sets the sites that a group which blocks lets its programs
@@ -94,6 +96,28 @@ func (e *Engine) SetGroupExcept(name string, tokens []string) error {
 	})
 }
 
+// addSetsTo puts rule sets in a group: those here at once, the others once
+// fetched, as adding an application does.
+func (e *Engine) addSetsTo(group string, sets []string) error {
+	e.mu.Lock()
+	var have, fetch []string
+	for _, s := range sets {
+		if ruleset.Size(e.setsDir, s) > 0 {
+			have = append(have, s)
+		} else {
+			fetch = append(fetch, s)
+		}
+	}
+	e.mu.Unlock()
+	if err := e.putSets(group, have); err != nil {
+		return err
+	}
+	if len(fetch) > 0 {
+		go e.fetchSetsFor(group, fetch)
+	}
+	return nil
+}
+
 // Items is what SetGroupItems takes: the group's sites, then its other rules.
 func Items(g domains.Group) []string {
 	return append(append([]string(nil), g.Domains...), g.Rules...)
@@ -110,6 +134,12 @@ func parseItems(tokens []string) (sites, sets, others []string, err error) {
 		kind, val, ok := strings.Cut(tok, ":")
 		if !ok || strings.Contains(tok, "://") {
 			kind, val = "domain", tok
+			switch {
+			case ruleset.Valid(tok):
+				kind = "set" // a rule set's name, as the list of them shows it: no site has no dot
+			case strings.HasPrefix(tok, "geoip-"):
+				return nil, nil, nil, ErrGroup("应用里只能加 geosite- 开头的规则集，" + tok + " 按地址匹配，请写进规则文本")
+			}
 		}
 		switch kind {
 		case "domain":
