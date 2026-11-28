@@ -1345,4 +1345,12 @@ func TestChangingARoutesNodesForgetsItsPick(t *testing.T) {
 	if c := e.store.ChoicesCopy()["google"]; c != "" {
 		t.Errorf("still saved: %q", c)
 	}
+	// One left from before this was done is forgotten when the state is read.
+	e.store.SetChoice("google", "德国-DE-2")
+	e.mu.Lock()
+	e.reloadLocked()
+	e.mu.Unlock()
+	if st := e.State(); st.Choices["google"] != "" || len(st.Plan.Warnings) != 0 {
+		t.Errorf("an old pick kept: %q %v", st.Choices["google"], st.Plan.Warnings)
+	}
 }
