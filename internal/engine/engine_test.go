@@ -1323,3 +1323,26 @@ func TestAGroupIsPutBeforeAnother(t *testing.T) {
 		t.Error("no such group: no error")
 	}
 }
+
+// Changing a route to other nodes forgets the node picked for it, so nothing
+// is left to warn about; a node gone from the subscription is kept, to come
+// back to.
+func TestChangingARoutesNodesForgetsItsPick(t *testing.T) {
+	e := newEngine(t, nil)
+	e.addAndWait(t, subFile(t, "德国-DE-2", "德国-DE-3", "美国-US-1"), 3)
+	if errs := e.ApplyRules(`route google regex "^德国"` + "\n"); errs != nil {
+		t.Fatal(errs)
+	}
+	e.Choose("google", "德国-DE-3")
+	if errs := e.ApplyRules(`route google regex "^美国-US-1"` + "\n"); errs != nil {
+		t.Fatal(errs)
+	}
+	st := e.State()
+	if st.Choices["google"] != "" || len(st.Plan.Warnings) != 0 || st.Plan.Routes[0].Chosen != "美国-US-1" {
+		t.Errorf("choice %q, warnings %v, on %q", st.Choices["google"], st.Plan.Warnings, st.Plan.Routes[0].Chosen)
+	}
+	// After a restart too: it was forgotten on disk.
+	if c := e.store.ChoicesCopy()["google"]; c != "" {
+		t.Errorf("still saved: %q", c)
+	}
+}

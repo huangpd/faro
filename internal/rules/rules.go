@@ -267,19 +267,19 @@ func Compile(text string, tags []string, choices map[string]string) (*Plan, []Er
 	for _, id := range order {
 		r := routes[id]
 		r.Nodes = match(r, tags, d)
-		r.Chosen, r.Warn = pick(r, choices[id])
+		r.Chosen, r.Warn = pick(r, choices[id], tags)
 	}
 	for _, id := range order {
 		r := routes[id]
 		r.Closed = r.Gate && choices[id+GateSuffix] == "closed"
 		switch {
 		case len(r.Nodes) == 0:
-			p.Warnings = append(p.Warnings, fmt.Sprintf("route %s: no node matches %s, so what is sent to it is blocked", id, r.describe()))
+			p.Warnings = append(p.Warnings, fmt.Sprintf("出口 %s：没有节点符合「%s」，发往它的流量会被阻断", id, r.describe()))
 		case r.Warn != "":
-			p.Warnings = append(p.Warnings, fmt.Sprintf("route %s: %s", id, r.Warn))
+			p.Warnings = append(p.Warnings, fmt.Sprintf("出口 %s：%s", id, r.Warn))
 		}
 		if r.Closed {
-			p.Warnings = append(p.Warnings, fmt.Sprintf("route %s: gate is closed, so what is sent to it is blocked", id))
+			p.Warnings = append(p.Warnings, fmt.Sprintf("出口 %s：熔断门已关闭，发往它的流量会被阻断", id))
 		}
 		p.Routes = append(p.Routes, *r)
 	}
@@ -614,7 +614,7 @@ func match(r *Route, tags []string, d *defs) []string {
 // pick is the node the group is on: the one the user chose, if it is still
 // a node of the route; if it is gone, the first, with a warning so that the
 // change of exit is seen.
-func pick(r *Route, want string) (chosen, warn string) {
+func pick(r *Route, want string, tags []string) (chosen, warn string) {
 	if len(r.Nodes) == 0 {
 		return "", ""
 	}
@@ -629,5 +629,10 @@ func pick(r *Route, want string) (chosen, warn string) {
 			return want, ""
 		}
 	}
-	return r.Nodes[0], fmt.Sprintf("the node you picked, %q, is gone; now on %q", want, r.Nodes[0])
+	for _, t := range tags {
+		if t == want { // still there, but not one of this route's
+			return r.Nodes[0], fmt.Sprintf("你选的节点「%s」不在它的节点范围内，现在用「%s」", want, r.Nodes[0])
+		}
+	}
+	return r.Nodes[0], fmt.Sprintf("你选的节点「%s」已不在订阅里，暂时用「%s」；它回到订阅后会自动换回", want, r.Nodes[0])
 }

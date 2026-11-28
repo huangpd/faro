@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -776,6 +777,26 @@ func (e *Engine) ApplyRules(text string) []rules.Error {
 		if err := e.renameRouteLocked(from, to); err != nil {
 			e.mu.Unlock()
 			return []rules.Error{{Msg: err.Error()}}
+		}
+	}
+	// A node picked for a route that its new nodes leave out, while the
+	// subscription still has it, was left out on purpose: the route was changed
+	// to other nodes. It is forgotten, not kept and warned about for ever.
+	if next != nil {
+		have := map[string]bool{}
+		for _, t := range tags {
+			have[t] = true
+		}
+		for _, r := range next.Routes {
+			c := e.choices[r.ID]
+			if c == "" || !have[c] || slices.Contains(r.Nodes, c) {
+				continue
+			}
+			if err := e.store.SetChoice(r.ID, ""); err != nil {
+				e.mu.Unlock()
+				return []rules.Error{{Msg: err.Error()}}
+			}
+			delete(e.choices, r.ID)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(e.core.Dir(), "rules.txt"), []byte(text), 0o600); err != nil {

@@ -161,7 +161,7 @@ func TestStrictNoNodes(t *testing.T) {
 	if p.Rules[0].Target != TargetBlock {
 		t.Errorf("no German node, yet target %q", p.Rules[0].Target)
 	}
-	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "blocked") {
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "会被阻断") {
 		t.Errorf("warnings %v", p.Warnings)
 	}
 }
@@ -309,7 +309,7 @@ func TestGate(t *testing.T) {
 	if r := by["claude"]; !r.Closed || r.Chosen != "UK 02" {
 		t.Errorf("closed gate: %+v", r)
 	}
-	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "gate is closed") {
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "熔断门已关闭") {
 		t.Errorf("warnings %v", p.Warnings)
 	}
 	// A gate that the route does not have cannot be closed.
@@ -595,5 +595,24 @@ block first process:tool`
 	p, _ = Compile("block first process:a\nblock process:b", nil, nil)
 	if len(p.Rules) != 2 {
 		t.Errorf("merged: %+v", p.Rules)
+	}
+}
+
+// A route's picked node that it no longer has is said plainly, in Chinese:
+// left out by the route's nodes, or gone from the subscription.
+func TestAPickedNodeTheRouteNoLongerHasIsSaidPlainly(t *testing.T) {
+	tags := []string{"德国-DE-2", "美国-US-1"}
+	p, _ := Compile(`route google regex "^美国-US-1"`+"\n", tags, map[string]string{"google": "德国-DE-2"})
+	if r := p.Routes[0]; r.Chosen != "美国-US-1" || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "不在它的节点范围内") {
+		t.Errorf("left out: %+v %v", r, p.Warnings)
+	}
+	p, _ = Compile(`route google regex "^德国"`+"\n", []string{"德国-DE-3"}, map[string]string{"google": "德国-DE-2"})
+	if r := p.Routes[0]; r.Chosen != "德国-DE-3" || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "已不在订阅里") {
+		t.Errorf("gone: %+v %v", r, p.Warnings)
+	}
+	// No node at all: blocked, never another country's.
+	p, _ = Compile(`route google regex "^德国"`+"\n", []string{"美国-US-1"}, map[string]string{"google": "德国-DE-2"})
+	if r := p.Routes[0]; r.Chosen != "" || len(r.Nodes) != 0 || !strings.Contains(p.Warnings[0], "会被阻断") {
+		t.Errorf("none: %+v %v", r, p.Warnings)
 	}
 }
