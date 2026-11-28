@@ -31,7 +31,7 @@ func TestEveryEntryCompiles(t *testing.T) {
 				t.Errorf("%s: %q is not a site as a group keeps it", a.ID, d)
 			}
 		}
-		head, _ := domains.Head([]domains.Group{{Name: a.Name, Target: "x", Domains: a.Domains(), Rules: a.Others()}})
+		head, _ := domains.Head([]domains.Group{{Name: a.Name, Target: "x", Domains: a.Domains(), Rules: a.Others()}}, nil)
 		if _, errs := rules.Compile("route x region UK\n"+head, []string{"UK 1"}, nil); errs != nil {
 			t.Errorf("%s: %v\n%s", a.ID, errs, head)
 		}

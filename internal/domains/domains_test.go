@@ -60,7 +60,7 @@ func TestHeadMakesRulesInOrderAndSaysWhoseLineIsWhose(t *testing.T) {
 		{Name: "one", Target: "direct", Domains: []string{"a.com", "b.com"}},
 		{Name: "empty", Target: "proxy"},
 		{Name: "two", Target: "claude", Domains: many},
-	})
+	}, nil)
 	// A blank line between groups and after them: their rules are never merged.
 	lines := strings.Split(strings.TrimRight(head, "\n"), "\n")
 	if len(lines) != 4 || lines[0] != "direct domain:a.com domain:b.com" || lines[1] != "" ||
@@ -70,7 +70,7 @@ func TestHeadMakesRulesInOrderAndSaysWhoseLineIsWhose(t *testing.T) {
 	if !reflect.DeepEqual(owners, []int{0, 2, 2, 2, 2}) {
 		t.Errorf("owners %v", owners)
 	}
-	if h, o := Head(nil); h != "" || o != nil {
+	if h, o := Head(nil, nil); h != "" || o != nil {
 		t.Error("no groups, no rules")
 	}
 }
@@ -99,7 +99,7 @@ func TestHeadWritesSetsAfterTheSitesOfTheirGroup(t *testing.T) {
 	head, owners := Head([]Group{
 		{Name: "g", Target: "claude", Domains: []string{"a.com"}, Sets: []string{"geosite-x", "geosite-y@cn"}},
 		{Name: "h", Target: "direct", Sets: []string{"geosite-z"}},
-	})
+	}, nil)
 	want := "claude domain:a.com\nclaude set:geosite-x set:geosite-y@cn\n\ndirect set:geosite-z\n\n"
 	if head != want || !reflect.DeepEqual(owners, []int{0, 0, 1, 1, 1}) {
 		t.Errorf("head %q owners %v", head, owners)
@@ -114,7 +114,7 @@ func TestHeadWritesSetsAfterTheSitesOfTheirGroup(t *testing.T) {
 // A group's other rules go on lines of their own kind, quoted where they have spaces.
 func TestAGroupsOtherRulesAreLinesOfOneKind(t *testing.T) {
 	head, owners := Head([]Group{{Name: "a", Target: "uk", Domains: []string{"a.example"},
-		Rules: []string{"process:App", "full:api.example", "process:App Helper (GPU)", "cidr:203.0.113.0/24"}}})
+		Rules: []string{"process:App", "full:api.example", "process:App Helper (GPU)", "cidr:203.0.113.0/24"}}}, nil)
 	want := "uk domain:a.example\nuk process:App process:\"App Helper (GPU)\"\nuk full:api.example\nuk cidr:203.0.113.0/24\n\n"
 	if head != want || len(owners) != 5 {
 		t.Errorf("got\n%s%v", head, owners)
@@ -133,18 +133,45 @@ func TestBlockingGroupsGoFirstWithTheirExceptions(t *testing.T) {
 		{Name: "p", Target: "block", Rules: []string{"process:Pail", "process:pail desktop", "cidr:10.0.0.0/8"},
 			Except: []string{"files.example", "full:s3.example.net"}},
 	}
-	text, owners := Head(gs)
-	want := "direct domain:a.example\n\n" +
-		"direct first process:Pail process:\"pail desktop\" domain:files.example full:s3.example.net\n" +
+	text, owners := Head(gs, nil)
+	want := "direct first process:Pail process:\"pail desktop\" domain:files.example full:s3.example.net\n" +
 		"block first process:Pail process:\"pail desktop\"\n" +
-		"block first cidr:10.0.0.0/8\n\n"
+		"block first cidr:10.0.0.0/8\n\n" +
+		"direct domain:a.example\n\n"
 	if text != want {
 		t.Errorf("head:\n%s\nwant:\n%s", text, want)
 	}
-	if len(owners) != strings.Count(text, "\n") || owners[2] != 1 {
+	// Written by tier, the lines still name the group's place in the list.
+	if len(owners) != strings.Count(text, "\n") || owners[0] != 1 || owners[2] != 1 || owners[4] != 0 {
 		t.Errorf("owners %v", owners)
 	}
-	if o := CheckOrder(gs); o[0].Name != "p" || o[1].Name != "a" {
+	if o := CheckOrder(gs, nil); o[0].Name != "p" || o[1].Name != "a" {
 		t.Errorf("check order %v", o)
+	}
+}
+
+// A group sent to a protected route (one with a gate) is checked after those
+// that block and before every other group, wherever it is in the list.
+func TestProtectedGroupsComeAfterBlocksAndBeforeTheRest(t *testing.T) {
+	gs := []Group{
+		{Name: "broad", Target: "google", Domains: []string{"claude.ai"}},
+		{Name: "claude", Target: "anthropic", Domains: []string{"claude.ai"}},
+		{Name: "pail", Target: "block", Rules: []string{"process:Pail"}},
+	}
+	prot := map[string]bool{"anthropic": true}
+	text, owners := Head(gs, prot)
+	want := "block first process:Pail\n\nanthropic first domain:claude.ai\n\ngoogle domain:claude.ai\n\n"
+	if text != want {
+		t.Errorf("head:\n%s\nwant:\n%s", text, want)
+	}
+	if owners[0] != 2 || owners[2] != 1 || owners[4] != 0 {
+		t.Errorf("owners %v", owners)
+	}
+	var names []string
+	for _, g := range CheckOrder(gs, prot) {
+		names = append(names, g.Name)
+	}
+	if strings.Join(names, " ") != "pail claude broad" {
+		t.Errorf("check order %v", names)
 	}
 }

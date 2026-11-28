@@ -289,7 +289,9 @@ func Compile(text string, tags []string, choices map[string]string) (*Plan, []Er
 	for _, l := range lines {
 		rule := l.rule
 		switch rule.Target {
-		case TargetProxy, TargetAuto, TargetDirect, TargetBlock:
+		case TargetBlock:
+			rule.First = true // blocking earlier can only block more: no application lets it through
+		case TargetProxy, TargetAuto, TargetDirect:
 		default:
 			r, ok := routes[rule.Target]
 			if !ok {
@@ -301,6 +303,12 @@ func Compile(text string, tags []string, choices map[string]string) (*Plan, []Er
 				rule.Target = TargetBlock // strict: no node in the region, no way out
 			} else {
 				rule.Target = r.Group()
+			}
+			if r.Gate {
+				// A protected route's rules are checked before the applications, which
+				// could otherwise take its traffic; they keep their place among the
+				// blocks, so a block written above one still comes first.
+				rule.First = true
 			}
 		}
 		samePara := l.para == lastPara

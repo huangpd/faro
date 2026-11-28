@@ -127,7 +127,7 @@ func parseItems(tokens []string) (sites, sets, others []string, err error) {
 			others = append(others, kind+":"+val)
 		}
 	}
-	head, _ := domains.Head([]domains.Group{{Name: "x", Target: rules.TargetProxy, Rules: others}})
+	head, _ := domains.Head([]domains.Group{{Name: "x", Target: rules.TargetProxy, Rules: others}}, nil)
 	if _, errs := rules.Compile(head, nil, nil); errs != nil {
 		return nil, nil, nil, ErrGroup(errs[0].Msg)
 	}

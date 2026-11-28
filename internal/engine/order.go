@@ -32,7 +32,7 @@ func (e *Engine) Order() []Step {
 	if plan == nil {
 		return nil
 	}
-	_, owners := domains.Head(active)
+	_, owners := domains.Head(active, Protected(plan))
 	headings := sectionHeadings(text)
 	shadows := rules.Shadows(plan.Rules)
 	out := make([]Step, len(plan.Rules))
@@ -121,13 +121,19 @@ func (e *Engine) AddRoute(rl rules.RouteLine) []rules.Error {
 }
 
 // DeleteRoute takes an exit out of the text. One that still has applications
-// on it is refused: they would be blocked until moved.
+// with something in them is refused: they would be blocked until moved. Empty
+// applications on it, which send nothing anywhere, go with it.
 func (e *Engine) DeleteRoute(id string) []rules.Error {
 	e.mu.Lock()
 	text := e.rulesText
-	var apps []string
+	var apps, empty []string
 	for _, g := range e.groupsList {
-		if g.Target == id {
+		if g.Target != id {
+			continue
+		}
+		if Empty(g) {
+			empty = append(empty, g.Name)
+		} else {
 			apps = append(apps, g.Name)
 		}
 	}
@@ -147,5 +153,28 @@ func (e *Engine) DeleteRoute(id string) []rules.Error {
 	if !found {
 		return []rules.Error{{Msg: "没有叫 " + id + " 的出口"}}
 	}
-	return e.ApplyRules(strings.Join(keep, "\n"))
+	if errs := e.ApplyRules(strings.Join(keep, "\n")); errs != nil {
+		return errs
+	}
+	if len(empty) > 0 {
+		err := e.editGroups(func(gs []domains.Group, _ map[string]bool) ([]domains.Group, error) {
+			out := gs[:0]
+			for _, g := range gs {
+				if g.Target != id || !Empty(g) {
+					out = append(out, g)
+				}
+			}
+			return out, nil
+		})
+		if err != nil {
+			return []rules.Error{{Msg: err.Error()}}
+		}
+	}
+	return nil
+}
+
+// Empty says whether an application holds nothing: no sites, rule sets,
+// other rules or exceptions. It sends nothing anywhere.
+func Empty(g domains.Group) bool {
+	return len(g.Domains)+len(g.Sets)+len(g.Rules)+len(g.Except) == 0
 }

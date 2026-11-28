@@ -113,9 +113,18 @@ func (a *app) exitsPage(c *ui.Context, st engine.State) {
 	})
 	a.removeAppDialog(c)
 	if a.delExitAsk && ui.AlertDialog(c, &a.delExitAsk, "删除出口 "+a.delExit+"？", "规则文本里它的那一行会被删掉。", "取消", "删除") == 1 {
+		var empty []string
+		for _, g := range st.Groups {
+			if g.Target == a.delExit && engine.Empty(g) {
+				empty = append(empty, g.Name)
+			}
+		}
 		if errs := a.eng.DeleteRoute(a.delExit); errs != nil {
 			a.exitErr = errs[0].Msg
 		} else {
+			if len(empty) > 0 {
+				c.Toast("空应用 " + strings.Join(empty, "、") + " 已一并删除")
+			}
 			a.exitErr = ""
 			delete(a.exitEdit, a.delExit)
 		}

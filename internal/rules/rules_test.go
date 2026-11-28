@@ -592,7 +592,7 @@ block first process:tool`
 		t.Errorf("lines: %d %d", p.Rules[1].Line, p.Rules[2].Line)
 	}
 	// A first line and a plain one next to it are not merged.
-	p, _ = Compile("block first process:a\nblock process:b", nil, nil)
+	p, _ = Compile("direct first process:a\ndirect process:b", nil, nil)
 	if len(p.Rules) != 2 {
 		t.Errorf("merged: %+v", p.Rules)
 	}

@@ -426,18 +426,31 @@ func TestAnOrphanAppIsShownBlockedAndCanBeMoved(t *testing.T) {
 }
 func TestAppOrderDeterminesOverlapsAndBeatsOrdinaryText(t *testing.T) {
 	r := newBoundaryRig(t)
+	// Between two ordinary exits, the list's order decides.
+	r.apply(boundaryRules + "route other region US\n")
 	r.must(r.e.AddCustomApp("google", "First", "shared.test"))
-	r.assertInvariants()
-	r.must(r.e.AddCustomApp("claude", "Second", "nested.shared.test"))
+	r.must(r.e.AddCustomApp("other", "Second", "nested.shared.test"))
 	r.assertInvariants()
 	r.expect("nested.shared.test:443", "DE 01")
 	waitFor(t, "reported overlap", func() bool { return len(r.e.State().Overlaps) > 0 })
 	r.must(r.e.MoveGroup("Second", -1))
 	r.assertInvariants()
-	r.expect("nested.shared.test:443", "UK 01")
-	r.apply(boundaryRules + "google domain:shared.test\n")
+	r.expect("nested.shared.test:443", "US 01")
+	r.apply(boundaryRules + "route other region US\ngoogle domain:shared.test\n")
 	r.assertInvariants()
-	r.expect("nested.shared.test:443", "UK 01")
+	r.expect("nested.shared.test:443", "US 01")
+	// An application on a protected (gated) exit wins wherever it is in the list.
+	r.must(r.e.AddCustomApp("claude", "Third", "deep.nested.shared.test"))
+	r.assertInvariants()
+	r.expect("deep.nested.shared.test:443", "UK 01")
+	waitFor(t, "the protected app decides", func() bool {
+		for _, o := range r.e.State().Overlaps {
+			if o.Winner == "Third" {
+				return true
+			}
+		}
+		return false
+	})
 }
 func TestAnInvalidChangeKeepsTheLastGoodCoreAndRestartKeepsRouting(t *testing.T) {
 	r := newBoundaryRig(t)
@@ -825,4 +838,37 @@ func TestExceptSitesGoDirectOnlyForTheBlockingAppsOwnPrograms(t *testing.T) {
 	r.must(r.e.SetGroupExcept("Account", nil))
 	r.assertInvariants()
 	r.expectDecision("allowed.invalid:443", "refused")
+}
+
+// An empty application sends nothing anywhere, so it does not hold up
+// deleting its exit: it goes with it.
+func TestAnEmptyAppDoesNotPreventDeletingItsExit(t *testing.T) {
+	r := newBoundaryRig(t)
+	r.must(r.e.NewGroup("Empty", "google", ""))
+	r.assertInvariants()
+	if errs := r.e.DeleteRoute("google"); len(errs) > 0 {
+		t.Errorf("empty app prevented deleting its exit: %v", errs)
+	}
+	r.assertInvariants()
+}
+
+// An application on a protected (gated) exit is checked before every other
+// one but those that block: a broader one cannot take its traffic, whether
+// its gate is shut or open.
+func TestABroaderAppCannotStealTrafficFromAClosedProtectedRoute(t *testing.T) {
+	r := newBoundaryRig(t)
+	r.apply(boundaryAccountRules())
+	r.assertInvariants()
+	r.e.SetGate("claude", true)
+	r.claude = ""
+	r.assertInvariants()
+	// The app appears before the text; a closed account route must not leak
+	// through a more general application which happens to claim its domain.
+	r.must(r.e.AddCustomApp("google", "Broad", "claude.ai"))
+	r.assertInvariants()
+	r.expect("claude.ai:443", "")
+	r.e.SetGate("claude", false)
+	r.claude = "UK 01"
+	r.assertInvariants()
+	r.expect("claude.ai:443", "UK 01")
 }

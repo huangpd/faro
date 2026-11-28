@@ -72,7 +72,7 @@ func (e *Engine) refreshOverlaps() {
 	e.mu.Lock()
 	e.overlapGen++
 	gen := e.overlapGen
-	groups := domains.CheckOrder(domains.Copy(e.groupsList)) // who is checked first decides
+	groups := domains.CheckOrder(domains.Copy(e.groupsList), Protected(e.plan)) // who is checked first decides
 	e.mu.Unlock()
 
 	ov := overlapsOf(groups, e.content)

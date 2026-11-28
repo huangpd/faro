@@ -485,7 +485,7 @@ func TestGroupsOfSitesDecideFirst(t *testing.T) {
 	head, _ := domains.Head([]domains.Group{
 		{Name: "to the UK", Target: "claude", Domains: []string{"gemini.google.com", "plain.example.net"}},
 		{Name: "shut", Target: "block", Domains: []string{"shut.example.net"}},
-	})
+	}, nil)
 	r := newRig(t, head+fixtures.AIAccounts(), allNodes, nil)
 	// The text sends Google from Germany; the group says the UK node, and wins.
 	r.expect("gemini.google.com", "🇬🇧 London 01")

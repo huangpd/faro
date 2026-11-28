@@ -69,6 +69,9 @@ ignored. Values with spaces go in double quotes: process:"Some Helper".
 - The same kind repeated on one line means "or": domain:a.com domain:b.com is
   either. Different kinds on one line must ALL match (an "and").
 - Neighbouring lines with the same target, flags and kind are merged.
+- block rules, and rules sending to a route with `gate` (or `exit:`), are checked
+  before the user's applications, which otherwise come before the text; among
+  themselves and the `first` rules they keep the order they are written in.
 - Rules run top to bottom; the FIRST that matches decides. Put specific rules
   before general ones. Private addresses always go direct before any rule.
 - Anything no rule matches goes to the main group (proxy).

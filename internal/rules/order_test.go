@@ -29,7 +29,7 @@ de domain:mail.google.com
 		}
 	}
 	want := map[string]int{
-		"ytimg.com": 0, "i.ytimg.com": 0, "www.youtube.com": 0, // under proxy's domains
+		"ytimg.com": 1, "i.ytimg.com": 1, "www.youtube.com": 1, // under proxy's domains (the block is checked first, at 0)
 		"browser-intake-datadoghq.com": 4,  // the keyword above
 		"10.1.2.3":                     6,  // inside 10.0.0.0/8
 		"mail.google.com":              10, // under proxy's google.com, which is above it
@@ -50,7 +50,7 @@ de domain:mail.google.com
 		}
 	}
 	// proxy's google.com comes after de's: it is out of reach.
-	if len(sh[10]) != 1 || sh[10][0] != (Shadow{"google.com", 1}) {
+	if len(sh[10]) != 1 || sh[10][0] != (Shadow{"google.com", 2}) {
 		t.Errorf("proxy's google.com, below de's: %v", sh[10])
 	}
 }

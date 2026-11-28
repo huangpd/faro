@@ -1530,7 +1530,9 @@ func scrub(doc map[string]any) {
 func compileWithGroups(groups []domains.Group, text string, tags []string, choices map[string]string) (*rules.Plan, []rules.Error, map[string]string, []domains.Group) {
 	var bad map[string]string
 	active := domains.Copy(groups)
+	var protected map[string]bool
 	if p, _ := rules.Compile(text, tags, choices); p != nil {
+		protected = Protected(p)
 		ids := map[string]bool{}
 		for _, r := range p.Routes {
 			ids[r.ID] = true
@@ -1546,7 +1548,7 @@ func compileWithGroups(groups []domains.Group, text string, tags []string, choic
 		}
 	}
 	for {
-		head, owners := domains.Head(active)
+		head, owners := domains.Head(active, protected)
 		plan, errs := rules.CompileWith(head, text, tags, choices)
 		off := strings.Count(head, "\n")
 		var mine []rules.Error
@@ -1614,6 +1616,21 @@ func (e *Engine) editGroups(change func(gs []domains.Group, routeIDs map[string]
 		e.Restart()
 	}
 	return nil
+}
+
+// Protected is the routes whose applications are checked before the others':
+// those with a gate, kept on one exit for an account's sake. Nothing another
+// application claims may take what they hold.
+func Protected(p *rules.Plan) map[string]bool {
+	out := map[string]bool{}
+	if p != nil {
+		for _, r := range p.Routes {
+			if r.Gate {
+				out[r.ID] = true
+			}
+		}
+	}
+	return out
 }
 
 func findGroup(gs []domains.Group, name string) int {

@@ -1058,9 +1058,12 @@ func TestEmptyAndLostApplicationsAreShownToBeMovedOrRemoved(t *testing.T) {
 	}
 	tt := apps(t, a, []string{"s3"})
 	need(t, tt, "Pail", "还是空的：点开添加网站或进程")
+	// Something in it: the exit is not deleted under it.
+	a.eng.SetGroupItems("Pail", []string{"pail.example"})
 	if errs := a.eng.DeleteRoute("s3"); errs == nil || !strings.Contains(errs[0].Msg, "Pail") {
 		t.Fatalf("deleted with an application on it: %v", errs)
 	}
+	a.eng.SetGroupItems("Pail", nil)
 	menu := func(path ...string) {
 		t.Helper()
 		tt := apps(t, a, []string{"s3", rules.TargetBlock})
@@ -1079,6 +1082,12 @@ func TestEmptyAndLostApplicationsAreShownToBeMovedOrRemoved(t *testing.T) {
 	}
 	if errs := a.eng.DeleteRoute("s3"); errs != nil {
 		t.Fatal(errs)
+	}
+	// An empty application goes with its exit, which it does not hold up.
+	a.eng.AddRoute(rules.RouteLine{ID: "s3", Kind: "regex"})
+	a.eng.NewGroup("空的", "s3", "")
+	if errs := a.eng.DeleteRoute("s3"); errs != nil || len(a.eng.State().Groups) != 0 {
+		t.Fatalf("an empty application held up its exit: %v %v", errs, a.eng.State().Groups)
 	}
 	// Its exit taken out in the text: shown as blocked, and movable.
 	a.eng.AddRoute(rules.RouteLine{ID: "s3", Kind: "regex"})
@@ -1635,7 +1644,7 @@ func TestOrderShowsTheRulesAndWhatIsOutOfReach(t *testing.T) {
 	a.rulesTab = tabOrder
 	tt := ui.NewTester(a.view, 1040, 4000)
 	need(t, tt, "最终顺序", "局域网与私有地址", "应用 · 视频", "其余所有流量",
-		"ytimg.com 到不了这里：第 1 条先匹配，去了 proxy")
+		"ytimg.com 到不了这里：第 21 条先匹配，去了 proxy") // after the fixture's blocks and Claude lines, which are checked first
 	// The headings of the rules text name the steps under them.
 	if !tt.HasText("Google, Gemini, Antigravity") {
 		t.Errorf("no heading from the rules text: %q", tt.Texts())

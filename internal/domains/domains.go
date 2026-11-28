@@ -38,18 +38,30 @@ type Group struct {
 // other group, wherever it is in the list.
 func (g Group) Blocks() bool { return g.Target == "block" }
 
-// CheckOrder is the groups in the order they are checked: those that block
-// first, then the rest, each keeping its place in the list.
-func CheckOrder(groups []Group) []Group {
-	var out []Group
-	for _, g := range groups {
-		if g.Blocks() {
-			out = append(out, g)
-		}
+// Tier is when a group is checked among the groups: 0 for one that blocks, 1
+// for one sent to a protected route (one with a gate: what the person keeps
+// on one exit for an account's sake), 2 for the rest. A lower tier is checked
+// first, wherever it is in the list, so that no other group can take what a
+// protected route holds.
+func Tier(g Group, protected map[string]bool) int {
+	switch {
+	case g.Blocks():
+		return 0
+	case protected[g.Target]:
+		return 1
 	}
-	for _, g := range groups {
-		if !g.Blocks() {
-			out = append(out, g)
+	return 2
+}
+
+// CheckOrder is the groups in the order they are checked: by tier, each
+// keeping its place in the list within its tier.
+func CheckOrder(groups []Group, protected map[string]bool) []Group {
+	var out []Group
+	for tier := 0; tier <= 2; tier++ {
+		for _, g := range groups {
+			if Tier(g, protected) == tier {
+				out = append(out, g)
+			}
 		}
 	}
 	return out
@@ -134,19 +146,31 @@ const perLine = 8
 // Head is the groups as lines of the rules language, for putting before the
 // person's text. owners[i] is the group that line i+1 came from.
 //
-// A group that blocks is marked first, so that it is checked before every
-// other group, and the text's rules too; the sites it excepts come just above
-// it, sent direct for its programs only.
-func Head(groups []Group) (text string, owners []int) {
+// The groups are written by Tier. One that blocks, and one sent to a protected
+// route, is marked first, so that it is checked before every other group and
+// the text's rules too; the sites a blocking group excepts come just above it,
+// sent direct for its programs only.
+func Head(groups []Group, protected map[string]bool) (text string, owners []int) {
 	var b strings.Builder
-	for gi, g := range groups {
+	var order []int // the groups by tier; owners still name their place in groups
+	for tier := 0; tier <= 2; tier++ {
+		for gi, g := range groups {
+			if Tier(g, protected) == tier {
+				order = append(order, gi)
+			}
+		}
+	}
+	for _, gi := range order {
+		g := groups[gi]
 		if b.Len() > 0 && len(g.Domains)+len(g.Sets)+len(g.Rules) > 0 { // a blank line between groups: their rules are never merged
 			b.WriteString("\n")
 			owners = append(owners, gi)
 		}
 		target := g.Target
-		if g.Blocks() {
+		if Tier(g, protected) < 2 {
 			target += " first"
+		}
+		if g.Blocks() {
 			if len(g.Except) > 0 {
 				except := make([]string, len(g.Except))
 				for i, x := range g.Except {

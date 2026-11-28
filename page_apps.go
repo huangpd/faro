@@ -91,8 +91,11 @@ func (a *app) appRow(c *ui.Context, st engine.State, s section) {
 			default:
 				mono(ui.Text(c, valuesLine(s.values)).FontSize(fsMeta).TextColor(a.k.text2)).Grow(1).SingleLine().Ellipsis("…").Tooltip(strings.Join(s.values, "\n"))
 			}
-			if g.Blocks() {
+			switch domains.Tier(g, engine.Protected(st.Plan)) {
+			case 0:
 				a.pill(c, "最先检查", a.k.danger).Tooltip("阻断的应用排在所有应用之前，不论编号")
+			case 1:
+				a.pill(c, "优先检查", a.k.info).Tooltip("开了熔断门的出口上的应用，排在阻断应用之后、其他应用之前，不论编号：别的应用抢不走它的流量")
 			}
 			if s.app != "" {
 				a.pill(c, "规则库", a.k.text2)
@@ -200,11 +203,13 @@ func valuesLine(values []string) string {
 	return what
 }
 
-// winnerBlocks says whether the application that decides is one that blocks,
-// which no order put in front of.
-func winnerBlocks(st engine.State, name string) bool {
+// winnerAhead says whether the application that decides is checked in an
+// earlier tier than g (one that blocks, or one on a protected exit), which no
+// order of the list can put g in front of.
+func winnerAhead(st engine.State, name string, g domains.Group) bool {
 	i := slices.IndexFunc(st.Groups, func(x domains.Group) bool { return x.Name == name })
-	return i >= 0 && st.Groups[i].Blocks()
+	prot := engine.Protected(st.Plan)
+	return i >= 0 && domains.Tier(st.Groups[i], prot) < domains.Tier(g, prot)
 }
 
 // groupOverlaps says where this application and another claim the same sites
@@ -232,7 +237,7 @@ func (a *app) groupOverlaps(c *ui.Context, st engine.State, g domains.Group) {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			icon(c, "shield-alert", 14, a.k.warn)
 			ui.Text(c, text).FontSize(fsMeta).TextColor(a.k.warn).Grow(1).Selectable()
-			if behind && !winnerBlocks(st, o.Winner) && a.button(c, btnSecondary, "arrow-up", "让本应用优先").Label("让 "+g.Name+" 排到 "+o.Winner+" 前面").Clicked() {
+			if behind && !winnerAhead(st, o.Winner, g) && a.button(c, btnSecondary, "arrow-up", "让本应用优先").Label("让 "+g.Name+" 排到 "+o.Winner+" 前面").Clicked() {
 				a.exitErr = errText(a.eng.MoveGroupBefore(g.Name, o.Winner))
 			}
 		})

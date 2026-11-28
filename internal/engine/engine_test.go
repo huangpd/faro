@@ -769,9 +769,13 @@ func TestGroupsOfSites(t *testing.T) {
 	if errs := e.ApplyRules(fixtures.AIAccounts()); errs != nil {
 		t.Fatal(errs)
 	}
-	first := func() string { // what the first rule says
-		r := e.State().Plan.Rules[0]
-		return r.Target
+	first := func() string { // what the first ordinary group's rule says
+		for _, r := range e.State().Plan.Rules {
+			if r.Line <= 0 && r.Guard == "" && r.Target != rules.TargetBlock {
+				return r.Target
+			}
+		}
+		return ""
 	}
 
 	if err := e.NewGroup("AI", "claude", "https://claude.ai/chat chatgpt.com"); err != nil {
