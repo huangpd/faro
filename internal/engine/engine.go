@@ -88,6 +88,9 @@ type Options struct {
 // Node is a node as lists show it.
 type Node struct {
 	Tag, Kind string
+	// Proto is what it speaks, as a person reads it ("VLESS · Reality");
+	// ProtoShort the protocol alone, short ("Hy2").
+	Proto, ProtoShort string
 }
 
 // NodeGroup is the nodes of one country, in the order to show them: the
@@ -364,7 +367,8 @@ func (e *Engine) reloadLocked() {
 	tags := make([]string, 0, len(outs))
 	for _, o := range outs {
 		kind, _ := o.Out["type"].(string)
-		e.nodes = append(e.nodes, Node{o.Tag, kind})
+		full, short := Protocol(o.Out)
+		e.nodes = append(e.nodes, Node{Tag: o.Tag, Kind: kind, Proto: full, ProtoShort: short})
 		tags = append(tags, o.Tag)
 		e.addrs[o.Tag] = addrOf(kind, o.Out)
 	}

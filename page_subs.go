@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -47,6 +49,9 @@ func (a *app) subCard(c *ui.Context, st engine.State, s sub.Subscription) {
 				ui.Text(c, s.Name).FontSize(fsHeading).FontWeight(600).SingleLine()
 				ui.Text(c, fmt.Sprintf("%d 个节点 · 更新于 %s", len(s.Nodes), s.Updated.Format("01-02 15:04"))).
 					FontSize(fsMeta).TextColor(a.k.text2)
+				if mix := protoMix(s.Nodes); mix != "" {
+					mono(ui.Text(c, mix).FontSize(fsMeta).TextColor(a.k.text2)).SingleLine()
+				}
 			})
 			if a.button(c, btnSecondary, "refresh-cw", "更新").Clicked() && st.Busy == "" {
 				a.eng.RefreshSubscription(s.ID)
@@ -77,4 +82,27 @@ func (a *app) subCard(c *ui.Context, st engine.State, s sub.Subscription) {
 			})
 		}
 	})
+}
+
+// protoMix says what a subscription's nodes speak, the most first:
+// "Trojan 40 · Hysteria2 3".
+func protoMix(nodes []sub.Node) string {
+	count := map[string]int{}
+	var order []string
+	for _, n := range nodes {
+		full, _ := engine.Protocol(n.Out)
+		if full == "" {
+			continue
+		}
+		if count[full] == 0 {
+			order = append(order, full)
+		}
+		count[full]++
+	}
+	sort.SliceStable(order, func(i, j int) bool { return count[order[i]] > count[order[j]] })
+	var parts []string
+	for _, p := range order {
+		parts = append(parts, fmt.Sprintf("%s %d", p, count[p]))
+	}
+	return strings.Join(parts, " · ")
 }

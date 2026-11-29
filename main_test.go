@@ -65,6 +65,10 @@ func withNodes(t *testing.T, a *app, names ...string) {
 	var b strings.Builder
 	b.WriteString("proxies:\n")
 	for i, n := range names {
+		if strings.Contains(n, "HY2") { // as a provider marks them: Hysteria2
+			fmt.Fprintf(&b, "  - {name: %q, type: hysteria2, server: 192.0.2.%d, port: %d, password: p}\n", n, 1+i%250, 1000+i)
+			continue
+		}
 		fmt.Fprintf(&b, "  - {name: %q, type: ss, server: 192.0.2.%d, port: %d, cipher: aes-256-gcm, password: p}\n", n, 1+i%250, 1000+i)
 	}
 	p := filepath.Join(t.TempDir(), "profile.yaml")
@@ -364,6 +368,21 @@ func TestOpeningAtLoginIsASwitchInTheSettings(t *testing.T) {
 	l.err = errors.New("mygo: allow faro to open at login in System Settings > General > Login Items")
 	view(a, "设置", "登录时启动 Faro")
 	need(t, view(a), "还需要你允许：系统设置 → 通用 → 登录项，打开 Faro")
+}
+
+// What a node speaks is shown: short on its chip, in full on the lane that
+// uses it, and counted on its subscription.
+func TestTheProtocolOfANodeIsShown(t *testing.T) {
+	a := newTestApp(t)
+	withNodes(t, a, "🇬🇧 London 01", "🇯🇵 Tokyo HY2 02")
+	if errs := a.eng.ApplyRules("route uk region UK\nuk domain:x.example\n"); errs != nil {
+		t.Fatal(errs)
+	}
+	a.expanded["uk"] = true
+	need(t, view(a), "Shadowsocks", "SS")
+	a.expanded["proxy"] = true
+	need(t, tall(t, a), "Hy2")
+	need(t, view(a, "订阅"), "Shadowsocks 1 · Hysteria2 1")
 }
 
 func TestConnectionsListsAndExplains(t *testing.T) {

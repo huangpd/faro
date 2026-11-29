@@ -195,6 +195,9 @@ func (a *app) laneExit(c *ui.Context, st engine.State, r rules.Route) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "→").FontSize(fsBody).TextColor(a.k.text2)
 		mono(ui.Text(c, shorten(node, 34)).FontSize(fsBody)).SingleLine().Tooltip(node)
+		if full, _ := protoOf(st, r.Chosen); full != "" {
+			a.pill(c, full, a.k.text2)
+		}
 		a.delayPill(c, st, r.Chosen)
 		if r.IPv4 {
 			a.pill(c, "IPv4", a.k.info)
@@ -433,13 +436,21 @@ func (a *app) chipSurface(b ui.Element, on bool) {
 // there is no button for that, the choice is the test.
 func (a *app) chip(c *ui.Context, st engine.State, tag, prefix string, on bool, pick func(tag string)) {
 	name, rate := chipLabel(tag, prefix)
-	b := ui.ButtonBase(c).Height(32).Padding(0, 10).Radius(9).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(tag).Tooltip(tag)
+	full, short := protoOf(st, tag)
+	tip := tag
+	if full != "" {
+		tip += "\n" + full
+	}
+	b := ui.ButtonBase(c).Height(32).Padding(0, 10).Radius(9).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(tag).Tooltip(tip)
 	a.chipSurface(b, on)
 	b.Children(func() {
 		if on {
 			icon(c, "check", 13, a.k.accent)
 		}
 		mono(ui.Text(c, name).FontSize(fsMeta)).SingleLine().Grow(1).Ellipsis("…")
+		if short != "" {
+			ui.Text(c, short).FontSize(fsCaption).TextColor(a.k.text2.Alpha(0.8)).SingleLine()
+		}
 		if rate != "" {
 			ui.Text(c, "×"+rate).FontSize(fsCaption).TextColor(a.k.text2).SingleLine()
 		}
@@ -476,4 +487,15 @@ func (a *app) testState(c *ui.Context, st engine.State, tag string) {
 // deadDot is a node that does not work: a red dot at the chip's right end.
 func (a *app) deadDot(c *ui.Context) {
 	ui.Box(c).Size(8, 8).Radius(4).Shrink(0).Background(a.k.danger).Label("不通").Tooltip("不通")
+}
+
+// protoOf is what the node of that tag speaks: in full ("VLESS · Reality")
+// and short ("Hy2"); "" for a group or a node no longer there.
+func protoOf(st engine.State, tag string) (full, short string) {
+	for _, n := range st.Nodes {
+		if n.Tag == tag {
+			return n.Proto, n.ProtoShort
+		}
+	}
+	return "", ""
 }
