@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -320,6 +321,49 @@ func TestSettingsSwitchReachesTheEngine(t *testing.T) {
 	if !a.eng.State().SystemProxy {
 		t.Error("the system proxy was not turned on")
 	}
+}
+
+// fakeLogin is the Mac's login item, as a test can set and refuse it.
+type fakeLogin struct {
+	on   bool
+	sets []bool
+	err  error
+}
+
+func (f *fakeLogin) On() bool { return f.on }
+func (f *fakeLogin) Set(on bool) error {
+	f.sets = append(f.sets, on)
+	if f.err != nil {
+		return f.err
+	}
+	f.on = on
+	return nil
+}
+
+// Opening at login is a switch in the settings, kept by the system; when the
+// system asks for approval first, that is said, in the interface's words.
+func TestOpeningAtLoginIsASwitchInTheSettings(t *testing.T) {
+	a := newTestApp(t)
+	if view(a, "设置").HasText("开机自启") {
+		t.Error("a switch with nothing behind it")
+	}
+	l := &fakeLogin{}
+	a.login = l
+	tt := view(a, "设置")
+	need(t, tt, "开机自启")
+	if err := tt.Click("登录时启动 Faro"); err != nil {
+		t.Fatal(err)
+	}
+	if !l.on || len(l.sets) != 1 {
+		t.Fatalf("not set: %+v", l)
+	}
+	view(a, "设置", "登录时启动 Faro")
+	if l.on {
+		t.Error("not turned off")
+	}
+	l.err = errors.New("mygo: allow faro to open at login in System Settings > General > Login Items")
+	view(a, "设置", "登录时启动 Faro")
+	need(t, view(a), "还需要你允许：系统设置 → 通用 → 登录项，打开 Faro")
 }
 
 func TestConnectionsListsAndExplains(t *testing.T) {

@@ -38,6 +38,21 @@ func (a *app) settingsPage(c *ui.Context, st engine.State) {
 			})
 		})
 		a.group(c, "运行方式", func() {
+			if a.login != nil {
+				a.setting(c, "开机自启", func() {
+					on := a.login.On()
+					if ui.Switch(c, &on).Label("登录时启动 Faro").Changed() {
+						a.loginErr = ""
+						if err := a.login.Set(on); err != nil {
+							a.loginErr = loginError(err)
+						}
+					}
+				})
+				if a.loginErr != "" {
+					a.banner(c, a.k.warn, "shield-alert", a.loginErr)
+				}
+				ui.Divider(c)
+			}
 			a.setting(c, "轻量模式", func() {
 				on := st.LightMode
 				if ui.Switch(c, &on).Label("启用轻量模式").Changed() {

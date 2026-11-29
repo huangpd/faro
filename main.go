@@ -102,6 +102,9 @@ type app struct {
 	cfg   configState // the configuration's export and import
 	cfgIO configIO
 
+	login    loginItem // nil where there is none to set: in tests, unless given one
+	loginErr string
+
 	logLevel int // 0 all, 1 info and up, 2 warnings and up, 3 errors
 	logQuery string
 	logList  ui.ListState
@@ -204,6 +207,7 @@ func main() {
 		log.Fatal(err)
 	}
 	a = newApp(eng)
+	a.login = &systemLogin{}
 
 	mygo.App.OnWindowAllClosed(func() {}) // keep running in the menu bar
 	mygo.App.OnActivate(func(visible bool) {
@@ -213,7 +217,10 @@ func main() {
 	})
 	mygo.App.OnQuit(eng.Close) // the system proxy is put back, then the core stops
 	mygo.App.WhenReady(func() {
-		if opensWindowAtStart(eng.State(), os.Getenv("FARO_BACKGROUND") != "") { // menu bar only: light mode, or at login
+		// Opened at login, Faro starts in the menu bar: the core and the system
+		// proxy come up, and no window is put in front of whatever else opens.
+		background := os.Getenv("FARO_BACKGROUND") != "" || mygo.App.WasOpenedAtLogin()
+		if opensWindowAtStart(eng.State(), background) { // menu bar only: light mode, or at login
 			a.openWindow()
 		}
 		eng.Start() // the core runs from launch; the switches are for the system proxy and the gates
