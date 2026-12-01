@@ -166,7 +166,11 @@ func opensWindowAtStart(st engine.State, background bool) bool { return !backgro
 
 // openWindow shows the window, or makes a new one: closing it frees the
 // interface while the menu-bar item and the core keep running.
+//
+// Faro is in the Dock only while its window is open: shut it (its button or
+// ⌘W) and it goes back to the menu bar alone, the core still running.
 func (a *app) openWindow() {
+	mygo.App.SetActivationPolicy(mygo.ActivationPolicyRegular) // in the Dock, and in front
 	if a.win != nil {
 		a.win.Show()
 		return
@@ -179,6 +183,7 @@ func (a *app) openWindow() {
 		Content:       ui.View(a.view),
 	})
 	w.OnClosed(func() {
+		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory) // the menu bar alone
 		if a.page == pageConns {
 			a.eng.WatchConnections(false) // nobody is looking
 		}
@@ -209,6 +214,9 @@ func main() {
 	a = newApp(eng)
 	a.login = &systemLogin{}
 
+	// Not in the Dock until a window opens: started at login or in light mode,
+	// Faro is the menu bar alone.
+	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnWindowAllClosed(func() {}) // keep running in the menu bar
 	mygo.App.OnActivate(func(visible bool) {
 		if !visible {
