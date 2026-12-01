@@ -1358,3 +1358,32 @@ func TestChangingARoutesNodesForgetsItsPick(t *testing.T) {
 		t.Errorf("an old pick kept: %q %v", st.Choices["google"], st.Plan.Warnings)
 	}
 }
+
+// A change made while the core is starting reaches it: the run under way may
+// have read the state before the change, so the change starts it again.
+func TestAChangeWhileTheCoreStartsReachesIt(t *testing.T) {
+	e := newEngine(t, nil)
+	e.addAndWait(t, subFile(t, "UK 01"), 1)
+	e.Start()
+	waitFor(t, "running", func() bool { return e.State().Status == Running })
+	cfg := filepath.Join(e.State().DataDir, "config.json")
+	for i := 0; i < 8; i++ {
+		e.Restart()
+		// After the run has read the state (at once) and while the core it
+		// starts is still coming up (a few hundred milliseconds): the window
+		// where a change used to be left out.
+		time.Sleep(30 * time.Millisecond)
+		if e.State().Status != Starting {
+			t.Skip("the core came up too fast to change it while starting")
+		}
+		site := fmt.Sprintf("s%d.example", i)
+		if err := e.NewGroup(fmt.Sprintf("g%d", i), "direct", site); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "running again", func() bool { return e.State().Status == Running })
+		b, _ := os.ReadFile(cfg)
+		if !strings.Contains(string(b), site) {
+			t.Fatalf("round %d: the running core's config lacks %s", i, site)
+		}
+	}
+}

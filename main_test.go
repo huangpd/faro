@@ -737,7 +737,8 @@ func TestSettingsSaysWhenTheRuleSetsWereUpdated(t *testing.T) {
 	need(t, tt, "立即更新")
 	found := false
 	for _, txt := range tt.Texts() {
-		found = found || (strings.HasPrefix(txt, "规则集：") && strings.HasSuffix(txt, "更新"))
+		// "… 前更新", or for old ones "… 天没有更新成功": either way, when.
+		found = found || (strings.HasPrefix(txt, "规则集：") && (strings.HasSuffix(txt, "更新") || strings.HasSuffix(txt, "更新成功")))
 	}
 	if !found {
 		t.Errorf("no line saying when the rule sets were updated: %q", tt.Texts())

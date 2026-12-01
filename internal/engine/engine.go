@@ -515,7 +515,7 @@ func (e *Engine) work(what string, fn func(ctx context.Context) error) {
 			e.err = err.Error()
 		}
 		e.reloadLocked()
-		restart := err == nil && e.status == Running
+		restart := err == nil && e.liveLocked()
 		e.mu.Unlock()
 		e.changed()
 		if restart {
@@ -593,9 +593,13 @@ func (e *Engine) Choose(route, tag string) {
 	if saveErr != nil {
 		e.err = saveErr.Error()
 	}
-	running := e.status == Running
+	running, starting := e.status == Running, e.status == Starting
 	e.mu.Unlock()
 	e.changed()
+	if saveErr == nil && starting {
+		e.Restart() // the core coming up may have read the choices before this one
+		return
+	}
 	if saveErr != nil || !running {
 		return
 	}
@@ -657,9 +661,13 @@ func (e *Engine) SetGate(route string, closed bool) {
 	if err != nil {
 		e.err = err.Error()
 	}
-	running := e.status == Running
+	running, starting := e.status == Running, e.status == Starting
 	e.mu.Unlock()
 	e.changed()
+	if err == nil && starting && group != "" {
+		e.Restart() // the core coming up may have read the gates before this one
+		return
+	}
 	if err != nil || !running || group == "" {
 		return
 	}
@@ -811,7 +819,7 @@ func (e *Engine) ApplyRules(text string) []rules.Error {
 	}
 	e.rulesText = text
 	e.reloadLocked()
-	running := e.status == Running
+	running := e.liveLocked()
 	e.mu.Unlock()
 	e.changed()
 	if running {
@@ -1612,7 +1620,7 @@ func (e *Engine) editGroups(change func(gs []domains.Group, routeIDs map[string]
 	}
 	e.groupsList = next
 	e.reloadLocked()
-	running := e.status == Running
+	running := e.liveLocked()
 	e.mu.Unlock()
 	go e.refreshOverlaps()
 	e.changed()
@@ -1795,3 +1803,9 @@ func (e *Engine) AddDomains(name, text string) error {
 		return gs, nil
 	})
 }
+
+// liveLocked says whether a change must restart the core: it runs, or is
+// starting and may have read the state before the change. Without the second,
+// a change made while a restart is under way would be left out of the core
+// until the next one. The caller holds e.mu.
+func (e *Engine) liveLocked() bool { return e.status == Running || e.status == Starting }
