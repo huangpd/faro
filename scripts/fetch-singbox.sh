@@ -7,7 +7,7 @@
 #   ./scripts/fetch-singbox.sh            this Mac's architecture
 #   ./scripts/fetch-singbox.sh amd64      another (arm64 or amd64), to package it
 set -eu
-VER="${SINGBOX_VERSION:-1.14.4}"
+VER="${SINGBOX_VERSION:-1.14.8}"
 HOST="$(uname -m)"; [ "$HOST" = "x86_64" ] && HOST=amd64 || HOST=arm64
 ARCH="${1:-$HOST}"
 case "$ARCH" in arm64|amd64) ;; *) echo "architecture: arm64 or amd64, not $ARCH" >&2; exit 1 ;; esac
