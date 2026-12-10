@@ -74,7 +74,11 @@ func (a *app) connsPage(c *ui.Context, st engine.State) {
 		})
 	})
 	if k, ok := a.selectedConn(conns); ok {
-		a.why(c, st, k)
+		if c.Shortcut(0, ui.KeyEscape) {
+			a.connSel = "" // Esc goes back to the list, as 返回 does
+		} else {
+			a.why(c, st, k)
+		}
 	}
 }
 
@@ -122,6 +126,10 @@ func exitOf(k clashapi.Conn) string {
 func (a *app) why(c *ui.Context, st engine.State, k clashapi.Conn) {
 	a.card(c).Gap(10).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			// Back to the list: the way out of the account, left of its title.
+			if a.button(c, btnGhost, "arrow-left", "返回").Clicked() {
+				a.connSel = ""
+			}
 			icon(c, "sparkles", 15, a.k.info)
 			ui.Text(c, "为什么走了这里").FontSize(fsHeading).FontWeight(600).Grow(1)
 			if a.button(c, btnDanger, "x", "断开").Clicked() {

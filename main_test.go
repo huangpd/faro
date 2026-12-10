@@ -416,7 +416,26 @@ func TestConnectionsListsAndExplains(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt = view(a)
-	need(t, tt, "为什么走了这里", "命中规则", "没有规则点名，走了 proxy", "路径", "断开")
+	need(t, tt, "为什么走了这里", "命中规则", "没有规则点名，走了 proxy", "路径", "断开", "返回")
+	// 返回 shuts the account and leaves the connection open.
+	if err := tt.Click("返回"); err != nil {
+		t.Fatal(err)
+	}
+	if a.connSel != "" {
+		t.Error("返回 left the connection chosen")
+	}
+	if tt = view(a); tt.HasText("为什么走了这里") {
+		t.Error("the account is still shown after 返回")
+	}
+	// Esc does the same.
+	if err := tt.Click("192.0.2.77:443"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.connSel != "" {
+		t.Error("Esc left the connection chosen")
+	}
 	// Leaving the page stops the asking.
 	a.setPage(pageNow)
 	time.Sleep(200 * time.Millisecond)
