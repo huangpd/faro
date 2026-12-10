@@ -31,6 +31,7 @@ import (
 	"faro/internal/rules"
 	"faro/internal/ruleset"
 	"faro/internal/singcfg"
+	"faro/internal/sitestats"
 	"faro/internal/sub"
 	"faro/internal/sysproxy"
 )
@@ -177,8 +178,10 @@ type Engine struct {
 	rate          clashapi.Traffic
 	history       []clashapi.Traffic
 	conns         []clashapi.Conn
-	watching      int // how many views want the connections
-	pollGen       int // which poller is current
+	watching      int           // how many views want the connections
+	connKick      chan struct{} // asks the sampler for the connections now, not in a second
+	sampling      atomic.Int32  // samplers running: one at most, once the last run settles
+	stats         *sitestats.Store
 	rulesText     string
 	groupsList    []domains.Group
 	groupErrs     map[string]string
@@ -235,7 +238,7 @@ func New(opts Options) (*Engine, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	e := &Engine{opts: opts, status: Stopped, delays: map[string]int{}, works: map[string]bool{}, exits: map[string]ExitCheck{}, exitOpen: map[string]bool{}, exitKick: make(chan struct{}, 1), alerted: map[string]bool{}, testing: map[string]bool{}, choices: map[string]string{}, quit: make(chan struct{})}
+	e := &Engine{opts: opts, status: Stopped, delays: map[string]int{}, works: map[string]bool{}, exits: map[string]ExitCheck{}, exitOpen: map[string]bool{}, exitKick: make(chan struct{}, 1), connKick: make(chan struct{}, 1), alerted: map[string]bool{}, testing: map[string]bool{}, choices: map[string]string{}, quit: make(chan struct{})}
 	var err error
 	if e.core, err = core.New(opts.ResourcesDir, e.changed); err != nil {
 		return nil, err
@@ -280,6 +283,10 @@ func New(opts Options) (*Engine, error) {
 		e.err = err.Error()
 	} else {
 		e.groupsList = g
+	}
+	// The traffic by site. Unreadable, it starts again from nothing.
+	if e.stats, err = sitestats.Open(filepath.Join(dir, "traffic.json"), opts.Now); err != nil {
+		e.err = "traffic by site: " + err.Error()
 	}
 	e.reloadLocked()
 	go e.keepRuleSetsCurrent()
@@ -1213,6 +1220,7 @@ func (e *Engine) Close() {
 	_ = e.proxy.Disable()
 	e.core.Stop()
 	e.life.Unlock()
+	_ = e.stats.Save()
 }
 
 // current reports whether run g is still the one the engine wants.
@@ -1311,6 +1319,7 @@ func (e *Engine) run(g int) {
 	e.mu.Unlock()
 	e.changed()
 	go e.watchExits(ctx, g)
+	go e.sampleConnections(ctx, g)
 	go e.maybeUpdateRuleSets() // now there is a proxy to fetch through, if the direct way failed
 	// Read under life, with the proxy switch in its own goroutine waiting on it:
 	// only while this run is the current one (a stop or quit that has put the
@@ -1350,6 +1359,13 @@ func (e *Engine) run(g int) {
 	e.fail(e.proxy.Disable()) // the core is gone: do not leave a dead proxy
 	e.core.Stop()             // reaps it if only the stream broke
 	e.life.Unlock()
+	// What followed this run's core (its exit checks, its sampler) ends with it.
+	cancel()
+	e.mu.Lock()
+	if e.gen == g {
+		e.cancel = nil
+	}
+	e.mu.Unlock()
 	msg := "sing-box stopped unexpectedly"
 	if ce := e.core.Err(); ce != nil {
 		msg += ": " + ce.Error()
@@ -1376,8 +1392,8 @@ func lastLogLine(logs []string) string {
 // ---- connections
 
 // WatchConnections says whether a view wants the list of open connections.
-// The core is asked once a second while any does, and not otherwise: nobody
-// pays for a list nobody looks at.
+// The core is sampled once a second while it runs, for the traffic by site;
+// the list is only kept, and views only woken for it, while one wants it.
 func (e *Engine) WatchConnections(on bool) {
 	e.mu.Lock()
 	if on {
@@ -1385,48 +1401,79 @@ func (e *Engine) WatchConnections(on bool) {
 	} else if e.watching > 0 {
 		e.watching--
 	}
-	start := e.watching > 0
-	if start {
-		e.pollGen++
-	} else {
-		e.pollGen++ // ends the poller
+	if e.watching == 0 {
 		e.conns = nil
 	}
-	g := e.pollGen
 	e.mu.Unlock()
-	if start {
-		go e.pollConnections(g)
+	if on {
+		select { // shown at once, not at the next sample
+		case e.connKick <- struct{}{}:
+		default:
+		}
 	}
 }
 
-func (e *Engine) pollConnections(g int) {
+// statsSaveEvery is how often the traffic by site is written while a core runs.
+const statsSaveEvery = time.Minute
+
+// sampleConnections follows run g's core until ctx ends: each second, what
+// its connections carried goes to the traffic by site, and the list to the
+// views that watch it.
+func (e *Engine) sampleConnections(ctx context.Context, g int) {
+	e.stats.Reset() // a new core: its connections and totals start from nothing
+	e.sampling.Add(1)
+	defer e.sampling.Add(-1)
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	saved := time.Now()
+	defer func() { e.fail(e.stats.Save()) }()
 	for {
-		e.mu.Lock()
-		stale := e.pollGen != g || e.watching == 0
-		running := e.status == Running
-		e.mu.Unlock()
-		if stale {
+		select {
+		case <-ctx.Done():
 			return
+		case <-tick.C:
+		case <-e.connKick:
 		}
-		if running {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			conns, err := e.core.API().Connections(ctx)
-			cancel()
-			if err == nil {
-				e.mu.Lock()
-				if e.pollGen == g {
-					sort.SliceStable(conns, func(i, j int) bool { return conns[i].Start.After(conns[j].Start) })
-					if len(conns) > 500 {
-						conns = conns[:500]
-					}
-					e.conns = conns
-				}
-				e.mu.Unlock()
-				e.changed()
+		rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		snap, err := e.core.API().Snapshot(rctx)
+		cancel()
+		if ctx.Err() != nil || !e.current(g) {
+			return // another core's now: this sample is not of this run's
+		}
+		if err != nil {
+			continue
+		}
+		e.stats.Observe(snap.Conns, snap.UploadTotal, snap.DownloadTotal)
+		if time.Since(saved) >= statsSaveEvery {
+			e.fail(e.stats.Save())
+			saved = time.Now()
+		}
+		conns := snap.Conns
+		e.mu.Lock()
+		show := e.gen == g && e.watching > 0
+		if show {
+			sort.SliceStable(conns, func(i, j int) bool { return conns[i].Start.After(conns[j].Start) })
+			if len(conns) > 500 {
+				conns = conns[:500]
 			}
+			e.conns = conns
 		}
-		time.Sleep(time.Second)
+		e.mu.Unlock()
+		if show {
+			e.changed()
+		}
 	}
+}
+
+// SiteTraffic is the traffic by site over the last days days, today included.
+func (e *Engine) SiteTraffic(days int) sitestats.Report {
+	return e.stats.Report(days)
+}
+
+// ClearSiteTraffic forgets the traffic by site, and its file.
+func (e *Engine) ClearSiteTraffic() {
+	e.fail(e.stats.Clear())
+	e.changed()
 }
 
 // CloseConnection ends one open connection.

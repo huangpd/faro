@@ -13,9 +13,20 @@ import (
 )
 
 func (a *app) connsPage(c *ui.Context, st engine.State) {
+	if a.connTab == connTabSites {
+		rep := a.siteReport()
+		a.header(c, "连接", countText(len(rep.Sites), "个站点"), func() {
+			ui.SearchField(c, &a.siteQuery).Placeholder("搜索站点").Label("搜索站点").Width(200)
+			ui.Segmented(c, &a.connTab, "当前连接", "站点流量").Label("连接页")
+		})
+		a.errorBanner(c, st)
+		a.sitesView(c, st)
+		return
+	}
 	conns := a.filteredConns(st)
 	a.header(c, "连接", countText(len(conns), "个连接"), func() {
-		ui.SearchField(c, &a.connQuery).Placeholder("搜索主机、进程、出口").Label("搜索连接").Width(240)
+		ui.SearchField(c, &a.connQuery).Placeholder("搜索主机、进程、出口").Label("搜索连接").Width(200)
+		ui.Segmented(c, &a.connTab, "当前连接", "站点流量").Label("连接页")
 	})
 	a.errorBanner(c, st)
 

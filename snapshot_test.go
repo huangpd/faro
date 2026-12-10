@@ -22,7 +22,7 @@ func TestSnapshots(t *testing.T) {
 		t.Skip("set FARO_SNAP to a directory")
 	}
 	os.MkdirAll(dir, 0o755)
-	a := newTestApp(t)
+	a := newTestApp(t, "traffic.json", trafficFile())
 	withNodes(t, a,
 		"🇬🇧英国-UK-1-流量倍率:0.9", "🇩🇪德国-DE-2-流量倍率:1", "🇩🇪德国-DE-3-流量倍率:1",
 		"🇯🇵日本-TY-1-流量倍率:1.2", "🇯🇵日本-TY-2-流量倍率:1", "🇺🇸美国-US-1-流量倍率:1", "🇸🇬新加坡-SG-1-流量倍率:1",
@@ -53,7 +53,7 @@ func TestSnapshots(t *testing.T) {
 	pages := []struct {
 		p    page
 		name string
-	}{{pageNow, "now"}, {pageSubs, "subs"}, {pageConns, "conns"}, {pageRules, "exits"}, {pageRules, "order"}, {pageRules, "rules"}, {pageLogs, "logs"}, {pageSettings, "settings"}}
+	}{{pageNow, "now"}, {pageSubs, "subs"}, {pageConns, "conns"}, {pageConns, "sites"}, {pageRules, "exits"}, {pageRules, "order"}, {pageRules, "rules"}, {pageLogs, "logs"}, {pageSettings, "settings"}}
 	for _, dark := range []bool{true, false} {
 		for _, pg := range pages {
 			a.setPage(pg.p)
@@ -65,7 +65,7 @@ func TestSnapshots(t *testing.T) {
 				a.rulesTab = tabExits
 				a.exitOpen["claude"] = true
 			}
-			if pg.p == pageConns && dark {
+			if pg.name == "conns" && dark {
 				// Connections that stay open while the page is drawn.
 				for _, host := range []string{"192.0.2.10:443", "192.0.2.11:443", "198.51.100.7:443", "203.0.113.5:443"} {
 					conn, err := dial(a.eng.State().MixedPort)
@@ -76,7 +76,11 @@ func TestSnapshots(t *testing.T) {
 					fmt.Fprintf(conn, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", host, host)
 				}
 			}
-			if pg.p == pageConns {
+			a.connTab = connTabOpen
+			if pg.name == "sites" {
+				a.connTab = connTabSites
+			}
+			if pg.name == "conns" {
 				wait(t, "connections", func() bool { return len(a.eng.State().Conns) >= 4 })
 				a.connSel = a.eng.State().Conns[0].ID
 			}

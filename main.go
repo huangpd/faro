@@ -17,6 +17,7 @@ import (
 	"faro/internal/engine"
 	"faro/internal/geo"
 	"faro/internal/rules"
+	"faro/internal/sitestats"
 	"sync/atomic"
 )
 
@@ -98,6 +99,15 @@ type app struct {
 	connQuery string
 	connSel   string // the connection whose "why" is shown
 	connList  ui.ListState
+	connTab   int // connTabOpen or connTabSites
+
+	siteSpan     int // which of siteSpans
+	siteQuery    string
+	siteList     ui.ListState
+	siteClearAsk bool
+	siteRep      sitestats.Report // the last one made, and when, for which span
+	siteRepAt    time.Time
+	siteRepDays  int
 
 	cfg   configState // the configuration's export and import
 	cfgIO configIO

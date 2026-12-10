@@ -21,6 +21,7 @@ import (
 	"faro/internal/fixtures"
 	"faro/internal/rules"
 	"faro/internal/ruleset"
+	"faro/internal/sitestats"
 )
 
 // The node never dials its destination: even health checks and DNS questions
@@ -871,4 +872,46 @@ func TestABroaderAppCannotStealTrafficFromAClosedProtectedRoute(t *testing.T) {
 	r.claude = "UK 01"
 	r.assertInvariants()
 	r.expect("claude.ai:443", "UK 01")
+}
+
+// What a connection carries is counted under its site and the route that
+// carried it, while nobody watches the connections; and kept across a restart.
+func TestTrafficIsCountedBySiteAndRouteWithoutAWatcher(t *testing.T) {
+	r := newBoundaryRig(t)
+	r.ready()
+	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", r.e.State().MixedPort), time.Second)
+	r.must(err)
+	defer c.Close()
+	fmt.Fprintf(c, "CONNECT www.claude.test:443 HTTP/1.1\r\nHost: www.claude.test:443\r\n\r\n")
+	br := bufio.NewReader(c)
+	if status, _ := br.ReadString('\n'); !strings.Contains(status, "200") {
+		t.Fatalf("CONNECT: %q", status)
+	}
+	r.must(func() error { _, err := c.Write(make([]byte, 20000)); return err }())
+	site := func() sitestats.Entry {
+		for _, e := range r.e.SiteTraffic(1).Sites {
+			if e.Site == "claude.test" {
+				return e
+			}
+		}
+		return sitestats.Entry{}
+	}
+	waitFor(t, "the bytes counted under the site", func() bool { return site().Up >= 20000 })
+	if e := site(); len(e.Routes) == 0 || e.Routes[0].Route != "route-claude" {
+		t.Errorf("routes = %+v, want route-claude first", e.Routes)
+	}
+	if n := len(r.e.State().Conns); n != 0 {
+		t.Errorf("%d connections listed while nobody watches", n)
+	}
+	c.Close()
+	// A restart saves what was counted, and starts the new core from nothing.
+	r.e.Restart()
+	r.ready()
+	if e := site(); e.Up < 20000 || e.Up > 30000 {
+		t.Errorf("after a restart = %+v", e)
+	}
+	r.e.ClearSiteTraffic()
+	if rep := r.e.SiteTraffic(sitestats.MaxDays); len(rep.Sites) != 0 {
+		t.Errorf("kept after clearing: %+v", rep.Sites)
+	}
 }

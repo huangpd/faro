@@ -29,7 +29,7 @@ import (
 
 func noProxy(...string) (string, error) { return "", nil }
 
-func newTestApp(t *testing.T) *app {
+func newTestApp(t *testing.T, files ...string) *app {
 	t.Helper()
 	bin, _ := filepath.Abs("bin/sing-box")
 	if _, err := os.Stat(bin); err != nil {
@@ -38,6 +38,17 @@ func newTestApp(t *testing.T) *app {
 	res, _ := filepath.Abs("resources")
 	t.Setenv("FARO_CORE", bin)
 	t.Setenv("HOME", t.TempDir())
+	// files are name, content pairs put in the data directory beforehand.
+	if len(files) > 0 {
+		base, _ := os.UserConfigDir()
+		dir := filepath.Join(base, "Faro")
+		os.MkdirAll(dir, 0o700)
+		for i := 0; i+1 < len(files); i += 2 {
+			if err := os.WriteFile(filepath.Join(dir, files[i]), []byte(files[i+1]), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	eng, err := engine.New(engine.Options{ResourcesDir: res, ProxyRunner: noProxy})
 	if err != nil {
 		t.Fatal(err)
@@ -442,6 +453,46 @@ func TestConnectionsListsAndExplains(t *testing.T) {
 	if n := len(a.eng.State().Conns); n != 0 {
 		t.Errorf("%d connections kept after leaving the page", n)
 	}
+}
+
+// trafficFile is a day of traffic by site, as the engine keeps it.
+func trafficFile() string {
+	day := time.Now().Format("2006-01-02")
+	return `{"days":{"` + day + `":{
+		"example.com":{"up":2097152,"down":524288000,"conns":42,"routes":{"route-claude":400000000,"direct":126386752}},
+		"example.org":{"up":1048576,"down":31457280,"conns":7,"routes":{"proxy":32505856}},
+		"192.0.2.10":{"up":4096,"down":81920,"conns":1,"routes":{"proxy":86016}},
+		"":{"up":65536,"down":3145728}}}}`
+}
+
+func TestSiteTrafficIsShownAndLeadsToTheSitesConnections(t *testing.T) {
+	a := newTestApp(t, "traffic.json", trafficFile())
+	a.setPage(pageConns)
+	defer a.setPage(pageNow)
+	tt := view(a, "站点流量")
+	need(t, tt, "3 个站点", "今天", "7 天", "30 天", "example.com", "example.org", "192.0.2.10",
+		"claude · direct", "500 MB", "未归属（短连接、DNS）", "清空统计")
+	// Looked for.
+	a.siteQuery = "org"
+	tt = view(a)
+	need(t, tt, "example.org")
+	if tt.HasText("example.com") || tt.HasText("未归属（短连接、DNS）") {
+		t.Error("the search kept sites it does not name")
+	}
+	// A site leads to its connections now.
+	if err := tt.Click("example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if a.connTab != connTabOpen || a.connQuery != "example.org" {
+		t.Errorf("tab %d, query %q", a.connTab, a.connQuery)
+	}
+	// Cleared, after asking.
+	a.siteQuery, a.connTab = "", connTabSites
+	tt = view(a, "清空统计")
+	need(t, tt, "清空站点流量统计？")
+	tt.Click("清空")
+	tt = view(a)
+	need(t, tt, "还没有流量记录")
 }
 
 func TestRuleText(t *testing.T) {

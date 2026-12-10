@@ -190,20 +190,35 @@ type Conn struct {
 
 // Connections lists what is open now.
 func (c *Client) Connections(ctx context.Context) ([]Conn, error) {
+	s, err := c.Snapshot(ctx)
+	return s.Conns, err
+}
+
+// Snapshot is the open connections, and what the core has carried in all
+// since it started: theirs, those already closed, and DNS.
+type Snapshot struct {
+	Conns                      []Conn
+	UploadTotal, DownloadTotal int64
+}
+
+// Snapshot asks the core for its connections and its totals, at once.
+func (c *Client) Snapshot(ctx context.Context) (Snapshot, error) {
 	r, err := c.req(ctx, "/connections")
 	if err != nil {
-		return nil, err
+		return Snapshot{}, err
 	}
 	resp, err := c.http.Do(r)
 	if err != nil {
-		return nil, err
+		return Snapshot{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("connections: %s", resp.Status)
+		return Snapshot{}, fmt.Errorf("connections: %s", resp.Status)
 	}
 	var raw struct {
-		Connections []struct {
+		UploadTotal   int64 `json:"uploadTotal"`
+		DownloadTotal int64 `json:"downloadTotal"`
+		Connections   []struct {
 			ID       string `json:"id"`
 			Metadata struct {
 				Network string `json:"network"`
@@ -221,7 +236,7 @@ func (c *Client) Connections(ctx context.Context) ([]Conn, error) {
 		} `json:"connections"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-		return nil, err
+		return Snapshot{}, err
 	}
 	out := make([]Conn, 0, len(raw.Connections))
 	for _, k := range raw.Connections {
@@ -238,7 +253,7 @@ func (c *Client) Connections(ctx context.Context) ([]Conn, error) {
 			Process: proc, Rule: k.Rule, Payload: k.RulePayload, Chain: k.Chains, Upload: k.Upload, Download: k.Download, Start: k.Start,
 		})
 	}
-	return out, nil
+	return Snapshot{Conns: out, UploadTotal: raw.UploadTotal, DownloadTotal: raw.DownloadTotal}, nil
 }
 
 // CloseConnection ends one connection.

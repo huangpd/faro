@@ -434,6 +434,15 @@ func TestCoreDyingIsShownAndTheProxyPutBack(t *testing.T) {
 		t.Errorf("error %q", st.Err)
 	}
 	waitFor(t, "the proxy put back", func() bool { return f.enabledPort() == "" })
+	// The dead core's sampler ends with it, and a new start has one sampler only.
+	waitFor(t, "the sampler to end", func() bool { return e.sampling.Load() == 0 })
+	e.Start()
+	waitFor(t, "running again", func() bool { return e.State().Status == Running })
+	waitFor(t, "one sampler", func() bool { return e.sampling.Load() == 1 })
+	time.Sleep(1500 * time.Millisecond)
+	if n := e.sampling.Load(); n != 1 {
+		t.Errorf("%d samplers after a crash and a start", n)
+	}
 }
 
 func TestStartErrorsAreShownWithTheReason(t *testing.T) {
@@ -513,7 +522,7 @@ func TestConnectionsAndTrafficHistory(t *testing.T) {
 		return true
 	})
 
-	// Not watched again: the list goes, and polling stops.
+	// Not watched again: the list goes (the core is still sampled, for the traffic by site).
 	e.WatchConnections(false)
 	if n := len(e.State().Conns); n != 0 {
 		t.Errorf("%d connections kept after the last view left", n)
